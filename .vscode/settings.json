@@ -1,0 +1,30 @@
+{
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.codeActionsOnSave": { "source.fixAll.eslint": "explicit" },
+
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+
+  "eslint.useFlatConfig": true,
+  "eslint.workingDirectories": [
+    { "mode": "auto" }
+  ],
+
+  "// tailwind": "Tailwind v4 keeps its theme in CSS, so point IntelliSense at the stylesheet, and teach it the cn() helper this codebase uses.",
+  "tailwindCSS.experimental.configFile": "apps/web/src/app/globals.css",
+  "tailwindCSS.experimental.classRegex": [
+    ["cn\\(([^)]*)\\)", "[\"'`]([^\"'`]*)[\"'`]"]
+  ],
+  "files.associations": { "*.css": "tailwindcss" },
+
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/.next": true,
+    "**/dist": true,
+    "**/generated": true,
+    "**/playwright-report": true,
+    "**/test-results": true
+  },
+  "files.exclude": { "**/.turbo": true }
+}

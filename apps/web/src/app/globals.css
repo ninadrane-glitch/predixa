@@ -1,0 +1,813 @@
+/*
+ * `source("../")` pins Tailwind's class scan to apps/web/src.
+ *
+ * Without it, Tailwind v4 auto-detects content by walking up from this file
+ * looking for a project root. This repository is not a git repository, so
+ * that walk does not stop at the app — it reaches the whole monorepo and
+ * scans generated output too. Re-running `prisma generate` (which `pnpm
+ * typecheck` and `pnpm build` both do) then rewrites a large generated client
+ * under that scan, which crashed Turbopack's PostCSS worker and left every
+ * dev route serving HTTP 500 until the server was restarted.
+ *
+ * Every class name in this app lives under apps/web/src, so nothing is lost.
+ */
+@import "tailwindcss" source("../");
+
+/* ────────────────────────────────────────────────────────────────────────
+   Soft light theme — periwinkle on a cool near-white ground.
+   One palette for the whole product: marketing, auth and the app shell all
+   read these tokens, so the look is set here and nowhere else.
+   ──────────────────────────────────────────────────────────────────────── */
+:root {
+  /* The ground is a touch cooler and darker than the cards, so a white card
+     reads as lifted off it without needing a heavy border. */
+  --background: #F4F5FB;
+  --surface: #FFFFFF;
+  --surface-subtle: #F6F7FC;
+  --surface-raised: #FFFFFF;
+
+  /* Three steps of ink, each one still readable. The lightest is used for
+     11px captions, so it has to clear 4.5:1 on white rather than merely look
+     quiet — a caption nobody can read is not restraint, it is a defect. */
+  --foreground: #171A2B; /* 15.2:1 on white */
+  --foreground-muted: #4F556F; /* 6.8:1 */
+  /* 4.8:1 against the tinted ground, 5.4:1 on a white card. Measured against
+     the ground rather than white, because that is where most captions sit. */
+  --foreground-subtle: #636985;
+
+  /* Borders are nearly invisible by design: on this ground the shadow does
+     the separating, and a strong border would fight it. */
+  --border: #E9EBF5;
+  --border-strong: #D8DBEB;
+
+  /* Periwinkle, pulled just dark enough that it clears 4.5:1 both ways — as
+     link text on white, and as white text on the filled button. The brighter
+     #5B6CFF sat at 4.15:1 and failed both. */
+  --accent-primary: #4F5FF0;
+  --accent-primary-hover: #4150DC;
+  --accent-primary-soft: #EEF0FF;
+  --accent-primary-border: #C9CFFF;
+  --accent-secondary: #8B7CFF;
+  --accent-secondary-soft: #F2EFFF;
+  --accent-secondary-border: #DBD3FF;
+
+  --danger: #E5484D;
+  --danger-soft: #FEECEC;
+  --warning: #E08700;
+  --warning-soft: #FFF5E5;
+  --success: #0E9F6E;
+  --success-soft: #E6F7F1;
+  --info: #2E90FA;
+
+  /* Light sidebar: white panel, lavender pill on the active row. */
+  --sidebar-bg: #FFFFFF;
+  --sidebar-surface: #F6F7FC;
+  --sidebar-surface-hover: #F1F2FA;
+  --sidebar-surface-active: #EEF0FF;
+  --sidebar-text: #4F556F;
+  --sidebar-text-active: #3B4BE0;
+  /* Section labels are set at 10px, so they need the same 4.5:1 floor as any
+     other text — at #9AA0BE they measured 2.58:1 and were barely there. */
+  --sidebar-text-muted: #6E7490;
+  --sidebar-border: #ECEEF7;
+  --sidebar-accent: #5B6CFF;
+
+  /* Corner radius. Generous and consistent: the soft look falls apart the
+     moment a 6px control sits inside a 16px card. */
+  --radius-tile: 12px;
+  --radius-card: 16px;
+
+  /* Motion. The built-in CSS easings are too weak to read as intentional;
+     these are the stronger variants used for every transition in the app. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Durations, by the element being moved. Nothing in the app exceeds 300ms
+     except the mobile drawer, which is allowed to take longer. */
+  --dur-press: 160ms;
+  --dur-hover: 120ms;
+  --dur-menu: 160ms;
+  --dur-drawer: 320ms;
+
+  /* Elevation. Three steps only: resting card, raised panel, overlay.
+     The shadow is tinted indigo rather than neutral grey — a grey shadow on
+     a lavender ground reads as dirt, the tinted one reads as depth. Each is
+     a tight contact shadow plus a wide, very soft ambient one. */
+  --elev-card:
+    0 1px 2px -1px rgb(70 84 160 / 0.08),
+    0 8px 24px -14px rgb(70 84 160 / 0.28);
+  --elev-raised:
+    0 1px 2px -1px rgb(70 84 160 / 0.10),
+    0 14px 36px -16px rgb(70 84 160 / 0.36);
+  --elev-overlay:
+    0 0 0 1px rgb(70 84 160 / 0.06),
+    0 24px 56px -20px rgb(35 42 90 / 0.30),
+    0 4px 10px -4px rgb(35 42 90 / 0.12);
+
+  --focus-ring: var(--accent-primary);
+}
+
+/* ────────────────────────────────────────────────────────────────────────
+   The themed shell (data-app-theme="soft" on the app, auth and marketing
+   roots). The palette itself lives in :root above; what is scoped here is
+   the ground wash and the card elevation, so an unthemed page can still be
+   rendered flat if one is ever needed.
+   ──────────────────────────────────────────────────────────────────────── */
+[data-app-theme="soft"] {
+  color-scheme: light;
+  background-color: var(--background);
+  /* Two barely-there colour washes stop a large light page reading as flat
+     grey. They are fixed, so nothing moves when the page scrolls. */
+  background-image:
+    radial-gradient(58rem 38rem at 12% -12%, rgba(91, 108, 255, 0.10), transparent 62%),
+    radial-gradient(46rem 34rem at 102% -4%, rgba(139, 124, 255, 0.09), transparent 58%);
+  background-attachment: fixed;
+}
+
+/*
+ * Every card in the product is written as a surface background plus a
+ * radius — `rounded-xl bg-(--surface)` and its variants. Matching that
+ * shape here gives all of them the soft lift this theme is built on without
+ * editing thousands of call sites, and keeps the elevation in one place
+ * where it can be tuned once. The substring match avoids escaping Tailwind's
+ * arbitrary-value class names in a selector. NOTE: the markup uses Tailwind
+ * v4's CSS-variable shorthand `bg-(--surface)`, not the long `bg-[var(--surface)]`
+ * form — these selectors must track that spelling or the elevation silently
+ * stops matching.
+ */
+[data-app-theme="soft"] [class*="bg-(--surface)"][class*="rounded-"],
+[data-app-theme="soft"] [class*="bg-(--surface-subtle)"][class*="rounded-xl"] {
+  box-shadow: var(--elev-card);
+}
+
+/* A card that is itself inside a card must not cast a second shadow, or the
+   nesting reads as grime rather than depth. */
+[data-app-theme="soft"]
+  [class*="bg-(--surface)"][class*="rounded-"]
+  [class*="bg-(--surface-subtle)"][class*="rounded-xl"] {
+  box-shadow: none;
+}
+
+/* Form controls sit on the subtle surface rather than pure white, so a field
+   is legible as a field before it is focused. */
+[data-app-theme="soft"] input:not([type="checkbox"]):not([type="radio"]),
+[data-app-theme="soft"] select,
+[data-app-theme="soft"] textarea {
+  background-color: var(--surface-subtle);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+[data-app-theme="soft"] input::placeholder,
+[data-app-theme="soft"] textarea::placeholder {
+  color: var(--foreground-subtle);
+}
+[data-app-theme="soft"] select option {
+  background-color: var(--surface);
+  color: var(--foreground);
+}
+
+@theme {
+  /* Both families reach Tailwind's own font-sans / font-mono utilities, so the
+     `font-mono` already sprinkled through the data tables picks up Geist Mono
+     rather than the OS default. */
+  --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-display: var(--font-display-face), var(--font-sans-face),
+    ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo,
+    monospace;
+
+  --color-canvas: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-ink: var(--foreground);
+  --color-ink-muted: var(--foreground-muted);
+  --color-brand: var(--accent-primary);
+  --color-brand-hover: var(--accent-primary-hover);
+  --color-brand-purple: var(--accent-secondary);
+
+  /* Softer corners across the board. Every card in the product is already
+     `rounded-xl`, so lifting the scale here reshapes all of them at once. */
+  --radius-lg: 0.625rem; /* 10px */
+  --radius-xl: 1rem; /* 16px — the card */
+  --radius-2xl: 1.25rem; /* 20px — the hero and feature panels */
+
+  /*
+   * Status text is written throughout as `text-emerald-400`, `text-rose-400`
+   * and friends — 371 of them. Those weights were picked to glow on black;
+   * on this near-white ground they fall under 3:1 and read as washed out.
+   * Re-pointing the scale fixes every one of them at once and keeps the
+   * call sites honest about intent (emerald still means good).
+   *
+   * Safe to do here: solid `bg-*-400` appears once in the whole app and
+   * `border-*-400` sixteen times, while the tinted fills everywhere use
+   * `-500/10`, which is untouched.
+   */
+  --color-emerald-300: #059669;
+  --color-emerald-400: #047857;
+  --color-green-400: #15803D;
+  --color-teal-400: #0F766E;
+  --color-lime-400: #4D7C0F;
+
+  --color-rose-300: #BE123C;
+  --color-rose-400: #9F1239;
+  --color-red-300: #DC2626;
+  --color-red-400: #B91C1C;
+  --color-pink-400: #BE185D;
+
+  /* Amber and orange are the weakest hues against a light tinted chip, so
+     they sit two steps darker than the rest of the scale rather than one. */
+  --color-amber-300: #B45309;
+  --color-amber-400: #92400E;
+  --color-orange-400: #9A3412;
+  --color-yellow-400: #A16207;
+
+  --color-sky-300: #0284C7;
+  --color-sky-400: #0369A1;
+  --color-blue-300: #2563EB;
+  --color-blue-400: #1D4ED8;
+  --color-cyan-400: #0E7490;
+
+  --color-indigo-400: #4338CA;
+  --color-violet-300: #7C3AED;
+  --color-violet-400: #6D28D9;
+  --color-purple-400: #7E22CE;
+  --color-fuchsia-400: #A21CAF;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+  /* Contextual alternates and proper kerning are what stop UI text at 12px
+     from looking loosely spaced. `cv11` gives Inter the single-storey l/g
+     shapes, which are easier to tell apart in a SKU code or a warehouse name
+     than the defaults. */
+  font-feature-settings:
+    "cv11",
+    "ss01",
+    "kern";
+  font-optical-sizing: auto;
+  /* Stops the grey flash on tap on Android/iOS; the :active scale below is the
+     feedback instead. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer base {
+  /* One focus treatment for the whole app, on :focus-visible only, so a mouse
+     click never leaves a ring behind but every keyboard path is visible.
+     Call sites must not use focus:outline-none — they get this instead. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: inherit;
+  }
+
+  /* Press feedback. Any button the user can actually use scales down on press,
+     which is what makes the UI feel like it heard the click. Disabled controls
+     and anything opting out with data-no-press stay still. */
+  button:not(:disabled):not([aria-disabled="true"]):not([data-no-press]) {
+    transition: transform var(--dur-press) var(--ease-out);
+  }
+  button:not(:disabled):not([aria-disabled="true"]):not([data-no-press]):active {
+    transform: scale(0.97);
+  }
+
+  /* Disabled controls say so by the cursor, not only by colour. */
+  button:disabled,
+  button[aria-disabled="true"],
+  [disabled] {
+    cursor: not-allowed;
+  }
+
+  /* Headings in a dense product UI need tighter tracking than the browser
+     default to stop them reading as body copy at a glance. Tracking tightens
+     as size grows: letterforms that are generously spaced at 14px look loose
+     and amateurish at 56px, which is most of why a big headline can read as
+     untouched default type. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  /*
+   * The interface's smallest type. Most of this product is read at 11–13px,
+   * and at those sizes the default line-height stacks lines too tightly to
+   * scan and the default tracking lets short uppercase labels fall apart.
+   * Setting both here lifts every label and caption in the app at once.
+   */
+  .text-\[10px\],
+  .text-\[11px\] {
+    letter-spacing: 0.01em;
+    line-height: 1.45;
+  }
+
+  /* Uppercase micro-labels need the opposite treatment: caps have no
+     ascenders or descenders to separate them, so they need air. */
+  .uppercase.text-\[10px\],
+  .uppercase.text-\[11px\] {
+    letter-spacing: 0.06em;
+  }
+
+  /* Long-form paragraphs read better when the last line is not left orphaned. */
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Figures in a table must line up column-wise or they cannot be compared,
+     which is the whole point of putting them in a table. */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Row hover is how you keep your place across a wide table. */
+  tbody tr {
+    transition: background-color var(--dur-hover) ease;
+  }
+
+  /* Column headers are labels: breaking "On-Hand" over two lines makes the
+     header row taller and harder to scan than the data it heads. */
+  thead th {
+    white-space: nowrap;
+  }
+
+  /* No single cell may dictate the table's width. Fed a 75-character warehouse
+     name the layout algorithm handed that column 400px and squeezed every
+     numeric column down to one word per line, turning a row into a 330px
+     tower. A ceiling makes the long value wrap inside its own column instead.
+     Cells holding controls are exempt, since a capped button wraps badly.
+
+     `break-word`, not `anywhere`: the two wrap identically once a word is too
+     long for its line, but `anywhere` also tells the layout engine the cell's
+     minimum width is one character. At 390px that let the auto layout hand the
+     risk column 50px and stack "UNAVAILABLE" down nine lines rather than make
+     the table wider than its scroll container. With `break-word` the minimum
+     is the longest word, so the table grows and the wrapper scrolls, which is
+     what the wrapper is there for. */
+  tbody td:not(:has(button)):not(:has(select)):not(:has(input)) {
+    max-width: 32ch;
+    overflow-wrap: break-word;
+  }
+
+  /* Figures are read down the column and compared, so they never break across
+     lines: "₹1,20,550.00" stacked over three lines is both unreadable and
+     uncomparable. Every right-aligned data cell in this product is a figure. */
+  tbody td.text-right:not(:has(button)):not(:has(select)):not(:has(input)) {
+    white-space: nowrap;
+  }
+
+  /* An identifier is read as a single token. A hyphen is a legal break point,
+     so "DEV-NEGCORR-05" in a squeezed column came out as "DEV-" / "NEGCORR-" /
+     "05" down three lines, which can neither be scanned nor compared against
+     the row below it. Codes in this product are set in the monospace face, so
+     that is the marker. The column widens and the wrapper scrolls instead. */
+  tbody td.font-mono,
+  tbody td .font-mono {
+    white-space: nowrap;
+  }
+
+  /* A table that scrolls sideways has to say so. On a phone there is no
+     visible bar by default, so the four columns past the edge may as well not
+     exist. Matching any div that directly wraps a table reaches every table in
+     the app without touching their markup. */
+  div:has(> table) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  div:has(> table)::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  div:has(> table)::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  div:has(> table)::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+  }
+
+  /* Touch targets. Measured on an iPhone 13 the header controls were 30px and
+     the selects 31px, well under the ~44px a thumb needs, so a coarse pointer
+     gets a floor. Buttons and selects centre their own content, and the
+     anchors raised here are the ones already laid out as flex rows — a link
+     inside a sentence is display:inline, which min-height does not touch. */
+  @media (pointer: coarse) {
+    button,
+    select,
+    a.inline-flex,
+    a.flex,
+    [role="button"] {
+      min-height: 40px;
+    }
+    input[type="checkbox"],
+    input[type="radio"] {
+      min-width: 20px;
+      min-height: 20px;
+    }
+  }
+
+  /* Inputs under 16px make iOS Safari zoom the page on focus and never zoom
+     back. The app's fields are 14px, so lift them on small screens only. */
+  @media (max-width: 640px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+@layer components {
+  /* Tailwind's spinner turns once a second, which reads as a stall on a
+     request that takes 300ms. A faster spin makes the same wait feel shorter —
+     the load time is identical, the perception is not. */
+  .animate-spin {
+    animation-duration: 0.6s;
+  }
+
+  /* Skeletons should breathe slowly: a fast pulse reads as an error state. */
+  .animate-pulse {
+    animation-duration: 1.6s;
+  }
+
+  /* Entrance motion. The base state is the FINAL (visible) state, so anything
+     that never gets to animate — reduced motion, no-JS, print — is still fully
+     visible. The keyframe only supplies the hidden starting frame. */
+  .enter-fade-up {
+    animation: app-fade-up 420ms var(--ease-out) both;
+  }
+  .enter-fade {
+    animation: app-fade 300ms var(--ease-out) both;
+  }
+  @keyframes app-fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes app-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Display type. One fluid step from phone to desktop so the hero never needs
+     a stack of breakpoint overrides, with tracking pulled in hard — the single
+     biggest difference between a set headline and a default one. */
+  .display-xl {
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 1.4rem + 4.2vw, 4.25rem);
+    line-height: 1.03;
+    letter-spacing: -0.035em;
+    font-weight: 600;
+  }
+  .display-lg {
+    font-family: var(--font-display);
+    font-size: clamp(1.875rem, 1.2rem + 2.2vw, 2.75rem);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    font-weight: 600;
+  }
+
+  /* The eyebrow is set in the mono face: it labels a section the way a column
+     header labels data, and it ties the marketing pages to the product's own
+     tabular voice instead of floating as another pill. */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--foreground-subtle);
+  }
+
+  /* A group of cards entering together reads better dealt than all at once.
+     Delays stay short and stop after the first row and a bit — past ~10 items
+     a stagger stops feeling considered and starts feeling slow. */
+  .stagger-children > * {
+    animation: app-fade-up 380ms var(--ease-out) both;
+  }
+  .stagger-children > *:nth-child(1) { animation-delay: 0ms; }
+  .stagger-children > *:nth-child(2) { animation-delay: 35ms; }
+  .stagger-children > *:nth-child(3) { animation-delay: 65ms; }
+  .stagger-children > *:nth-child(4) { animation-delay: 90ms; }
+  .stagger-children > *:nth-child(5) { animation-delay: 110ms; }
+  .stagger-children > *:nth-child(6) { animation-delay: 125ms; }
+  .stagger-children > *:nth-child(7) { animation-delay: 140ms; }
+  .stagger-children > *:nth-child(8) { animation-delay: 150ms; }
+  .stagger-children > *:nth-child(n + 9) { animation-delay: 160ms; }
+
+  /* A soft violet pulse for the AI assistant's thinking indicator. */
+  .ai-glow {
+    animation: ai-glow 2.4s var(--ease-in-out) infinite;
+  }
+  @keyframes ai-glow {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 var(--accent-primary-soft);
+      opacity: 0.9;
+    }
+    50% {
+      box-shadow: 0 0 18px 2px var(--accent-primary-soft);
+      opacity: 1;
+    }
+  }
+
+  /* For links and divs that are buttons in everything but tag name. */
+  .pressable {
+    transition: transform var(--dur-press) var(--ease-out);
+  }
+  .pressable:active {
+    transform: scale(0.97);
+  }
+
+  /* A trailing arrow steps forward on hover — the smallest possible promise
+     that the button goes somewhere. Only the last child moves, so a leading
+     icon stays put. */
+  .btn-arrow > svg:last-child {
+    transition: transform var(--dur-menu) var(--ease-out);
+  }
+  .btn-arrow:hover > svg:last-child {
+    transform: translateX(3px);
+  }
+
+  /* Menus and popovers scale in from their trigger, not from the centre of
+     themselves, and never from scale(0) — nothing real appears from nothing. */
+  .popover-panel {
+    transform-origin: var(--popover-origin, top right);
+    box-shadow: var(--elev-overlay);
+    opacity: 1;
+    transform: scale(1);
+    transition:
+      opacity var(--dur-menu) var(--ease-out),
+      transform var(--dur-menu) var(--ease-out);
+  }
+  .popover-panel[data-state="closed"] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  /* Entry, without a mount-then-setState round trip in React. */
+  @starting-style {
+    .popover-panel {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  /* The mobile nav drawer. Slides its own width, so the value never needs to
+     track the drawer's size, on the iOS-style curve. */
+  .drawer-panel {
+    transform: translateX(0);
+    transition: transform var(--dur-drawer) var(--ease-drawer);
+  }
+  @starting-style {
+    .drawer-panel {
+      transform: translateX(-100%);
+    }
+  }
+  .drawer-scrim {
+    opacity: 1;
+    transition: opacity var(--dur-drawer) var(--ease-out);
+  }
+  @starting-style {
+    .drawer-scrim {
+      opacity: 0;
+    }
+  }
+
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  .scroll-quiet::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .scroll-quiet::-webkit-scrollbar-thumb {
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-color: var(--border-strong);
+  }
+  .scroll-quiet::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* ──────────────────────────────────────────────────────────────────────
+     Marketing flourish. All of it is transform/opacity only, so it runs on
+     the compositor, and all of it is switched off by the reduced-motion rule
+     at the foot of this file — the page is never less legible for it.
+     ────────────────────────────────────────────────────────────────────── */
+
+  /* The brand's two periwinkles swept into one headline accent. Set on a
+     span around the emphasised words; the base colour is kept as a fallback
+     for the brief moment before the gradient paints, and for any engine that
+     cannot clip a gradient to text. */
+  .text-gradient-brand {
+    color: var(--accent-secondary);
+    background: linear-gradient(
+      100deg,
+      var(--accent-primary) 0%,
+      var(--accent-secondary) 52%,
+      #a78bfa 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Aurora: two or three wide, blurred periwinkle blooms that drift slowly
+     behind the hero. Each is pure transform motion on a long, eased loop, so
+     nothing jumps and nothing hits the main thread. will-change keeps the
+     drift on its own layer. */
+  .aurora-blob {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(44px);
+    will-change: transform;
+    pointer-events: none;
+  }
+  .aurora-1 {
+    animation: aurora-drift-a 26s var(--ease-in-out) infinite;
+  }
+  .aurora-2 {
+    animation: aurora-drift-b 32s var(--ease-in-out) infinite;
+  }
+  .aurora-3 {
+    animation: aurora-drift-a 30s var(--ease-in-out) infinite reverse;
+  }
+  @keyframes aurora-drift-a {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(7%, 5%, 0) scale(1.18);
+    }
+  }
+  @keyframes aurora-drift-b {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1.05);
+    }
+    50% {
+      transform: translate3d(-6%, 7%, 0) scale(0.92);
+    }
+  }
+
+  /* A sheen that travels once across the hero preview on load — a single
+     pass, not a loop, so it reads as the panel catching the light rather than
+     as a busy shimmer. */
+  .sheen-once {
+    position: relative;
+    overflow: hidden;
+  }
+  .sheen-once::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 30%,
+      rgba(255, 255, 255, 0.55) 48%,
+      transparent 66%
+    );
+    transform: translateX(-120%);
+    animation: sheen-pass 1100ms var(--ease-out) 420ms both;
+    pointer-events: none;
+  }
+  @keyframes sheen-pass {
+    to {
+      transform: translateX(120%);
+    }
+  }
+
+  /* Entrance for a group revealed on scroll. The visible state is the base,
+     so with no JS or reduced motion the content simply shows; the reveal
+     class supplies the hidden first frame and deals the children in. */
+  .reveal-group > * {
+    animation: app-fade-up 460ms var(--ease-out) both;
+  }
+  .reveal-group > *:nth-child(1) { animation-delay: 0ms; }
+  .reveal-group > *:nth-child(2) { animation-delay: 60ms; }
+  .reveal-group > *:nth-child(3) { animation-delay: 110ms; }
+  .reveal-group > *:nth-child(4) { animation-delay: 150ms; }
+  .reveal-group > *:nth-child(5) { animation-delay: 180ms; }
+  .reveal-group > *:nth-child(6) { animation-delay: 205ms; }
+  .reveal-group > *:nth-child(n + 7) { animation-delay: 225ms; }
+
+  /* One shared interaction for every marketing card grid, so the whole page
+     answers the pointer the same way: a 3px lift, a stronger shadow, and a
+     brand gradient hairline that wipes left-to-right along the top edge.
+     overflow-hidden clips that hairline to the card's rounded corners; the
+     resting elevation still comes from the themed shell's shadow rule. */
+  .card-lift {
+    position: relative;
+    overflow: hidden;
+    transition:
+      border-color 220ms var(--ease-out),
+      box-shadow 220ms var(--ease-out),
+      transform 220ms var(--ease-out);
+  }
+  .card-lift::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 2px;
+    background: linear-gradient(
+      90deg,
+      var(--accent-primary),
+      var(--accent-secondary)
+    );
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 280ms var(--ease-out);
+  }
+  .card-lift:hover {
+    transform: translateY(-3px);
+    border-color: var(--accent-primary-border);
+    box-shadow: var(--elev-raised);
+  }
+  .card-lift:hover::before {
+    transform: scaleX(1);
+  }
+
+  /* A soft-tinted square that carries a card's icon in a brand colour. Two
+     tints alternate down the page so the grids never read as one flat wall:
+     periwinkle for capability, violet for audience. */
+  .icon-chip {
+    display: inline-flex;
+    height: 2.25rem;
+    width: 2.25rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.625rem;
+    background: var(--accent-primary-soft);
+    color: var(--accent-primary);
+    transition: transform 200ms var(--ease-out);
+  }
+  .icon-chip-violet {
+    background: var(--accent-secondary-soft);
+    color: var(--accent-secondary);
+  }
+  .card-lift:hover .icon-chip {
+    transform: scale(1.08) rotate(-3deg);
+  }
+
+  /* The gradient-filled numbered badge in the How-It-Works process rail. */
+  .step-badge {
+    background: linear-gradient(
+      135deg,
+      var(--accent-primary),
+      var(--accent-secondary)
+    );
+    color: #fff;
+    box-shadow: 0 8px 18px -8px rgba(79, 95, 240, 0.65);
+  }
+
+}
+
+/* Reduced motion means less movement, not less meaning: colour and opacity
+   transitions stay so state changes are still legible. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  button:not(:disabled):active,
+  .pressable:active {
+    transform: none;
+  }
+  .popover-panel,
+  .popover-panel[data-state="closed"],
+  .drawer-panel {
+    transform: none;
+    transition: opacity 120ms ease;
+  }
+  /* Keep the colour cues (border, shadow, gradient hairline) but drop the
+     movement: a hovered card no longer lifts or scales its icon. */
+  .card-lift:hover {
+    transform: none;
+  }
+  .card-lift:hover .icon-chip {
+    transform: none;
+  }
+}

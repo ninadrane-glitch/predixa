@@ -1,0 +1,2073 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MANAGER
+  ANALYST
+  VIEWER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum SourceSystemType {
+  FILE_UPLOAD
+  SHOPIFY
+  AMAZON_IN
+  FLIPKART
+  UNICOMMERCE
+  EASYECOM
+  ZOHO_BOOKS
+  TALLY
+  CUSTOM_ERP
+}
+
+enum DatasetType {
+  SKUS
+  WAREHOUSES
+  SUPPLIERS
+  INVENTORY_SNAPSHOT
+  SALES_HISTORY
+  PURCHASE_ORDERS
+  GOODS_RECEIPTS
+  STOCK_TRANSFERS
+  PRODUCT_COSTS
+}
+
+enum AliasMappingStatus {
+  UNMAPPED
+  PENDING_CONFIRMATION
+  CONFIRMED
+  REJECTED
+}
+
+enum AliasMappingMethod {
+  MANUAL
+  EXACT_CODE
+  IMPORT_DISCOVERED
+  BARCODE_MATCH
+  NAME_CANDIDATE
+}
+
+enum AliasConfidence {
+  HIGH
+  MEDIUM
+  LOW
+  UNCERTAIN
+}
+
+enum ReportGranularity {
+  FULL_SNAPSHOT
+  MOVEMENT_DELTA
+}
+
+enum QuantityFieldMeaning {
+  STANDARD_BUCKETS
+  AVAILABLE_ONLY
+  ON_HAND_ONLY
+  SELLABLE_PLUS_RESERVED
+  PHYSICAL_EXACT
+}
+
+enum DateInterpretation {
+  EXACT_TIMESTAMP
+  END_OF_DAY
+  START_OF_DAY
+}
+
+enum PoolRelationship {
+  OVERLAPPING_POOL
+  SEPARATE_POOL
+  MIRRORED_POOL
+}
+
+enum ReconciliationStatus {
+  RECONCILED
+  RULE_RESOLVED_CONFLICT
+  CONFLICT_UNRESOLVED
+  MANUALLY_RESOLVED
+  UNAVAILABLE
+}
+
+enum ReconciliationConflictStatus {
+  OPEN
+  RESOLVED_BY_RULE
+  RESOLVED_MANUALLY
+  DISMISSED
+}
+
+enum ImportJobStatus {
+  PENDING_CONFIRMATION
+  QUEUED
+  PROCESSING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+}
+
+enum DataQualitySeverity {
+  ERROR
+  WARNING
+}
+
+enum MovementType {
+  RECEIPT
+  DISPATCH
+  ADJUSTMENT
+  TRANSFER_OUT
+  TRANSFER_IN
+  RETURN
+  DAMAGE
+  BLOCK
+  UNBLOCK
+}
+
+enum ReservationStatus {
+  ACTIVE
+  FULFILLED
+  RELEASED
+  EXPIRED
+}
+
+enum PoStatus {
+  UNCONFIRMED
+  CONFIRMED
+  PARTIALLY_RECEIVED
+  FULLY_RECEIVED
+  CANCELLED
+}
+
+enum TransferStatus {
+  DRAFT
+  RECOMMENDED
+  APPROVED
+  IN_TRANSIT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  DISCREPANCY
+  CANCELLED
+  REJECTED
+}
+
+enum ConfidenceStatus {
+  AVAILABLE
+  LOW_CONFIDENCE
+  INSUFFICIENT_HISTORY
+  UNAVAILABLE
+}
+
+enum RecommendationType {
+  STOCKOUT_RISK
+  WAREHOUSE_NEED
+  INTER_WAREHOUSE_TRANSFER
+  PURCHASE_ORDER
+  EXCESS_INVENTORY
+  SLOW_MOVING
+  SUPPLIER_RISK
+  DATA_QUALITY_ISSUE
+  MONITOR_NO_ACTION
+}
+
+enum RecommendationLifecycleStatus {
+  NEW
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  EDITED
+  IN_PROGRESS
+  COMPLETED
+  EXPIRED
+}
+
+enum ImpactMeasurementStage {
+  ESTIMATED_OPPORTUNITY
+  APPROVED_ACTION
+  EXECUTED_ACTION
+  REALISED_IMPACT
+  UNVERIFIED_IMPACT
+}
+
+enum PriorityBand {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFO
+}
+
+enum RecommendationActionStatus {
+  PROPOSED
+  REVIEWED
+  ACCEPTED
+  DISMISSED
+  EXPORTED
+  EDITED
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  EXPIRED
+  COMMENTED
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  DISMISSED
+}
+
+enum PublicInquiryType {
+  CONTACT
+  DEMO_REQUEST
+}
+
+enum PublicInquiryStatus {
+  NEW
+  REVIEWED
+  ARCHIVED
+}
+
+enum CalculationResultStatus {
+  COMPUTED
+  LOW_CONFIDENCE
+  INSUFFICIENT_HISTORY
+  ZERO_DEMAND
+  UNAVAILABLE
+  STALE
+}
+
+enum ExcessClassification {
+  HEALTHY
+  EXCESS
+  SLOW_MOVING
+  NON_MOVING
+  MISSING_SALES_HISTORY
+}
+
+enum StockoutRiskLabel {
+  CRITICAL
+  HIGH
+  MEDIUM
+  HEALTHY
+  UNAVAILABLE
+}
+
+enum ForecastAccuracyStatus {
+  COMPUTED
+  EXCLUDED_ZERO_DENOMINATOR
+  INSUFFICIENT_DATA
+}
+
+// ============================================================================
+// 1. TENANCY, IDENTITY & AUTHENTICATION
+// ============================================================================
+
+model Organization {
+  id                        String    @id @default(uuid()) @db.Uuid
+  name                      String
+  slug                      String    @unique
+  industry                  String?
+  currencyCode              String    @default("INR") @db.VarChar(3)
+  timezone                  String    @default("Asia/Kolkata")
+  isDemoOrg                 Boolean   @default(false)
+  salesChannelsJson         Json?
+  minHistoryDaysForForecast Int       @default(14)
+  defaultSafetyStockDays    Int       @default(7)
+  defaultReviewPeriodDays   Int       @default(7)
+  targetStockCoverageDays   Int       @default(30)
+  safetyStockMethod         String    @default("DAYS_OF_COVER")
+  excessCoverDaysThreshold   Int       @default(90)
+  slowMovingWindowDays       Int       @default(60)
+  defaultForecastMethod      String    @default("MA_30")
+  stockoutHorizonDays        Int       @default(30)
+  stockoutHighRiskBufferPct  Int       @default(15)
+  weightedForecastConfigJson Json?
+  onboardingStep             Int       @default(1)
+  onboardingStateJson       Json?
+  onboardingCompletedAt     DateTime? @db.Timestamptz(6)
+  createdAt                 DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt                 DateTime  @updatedAt @db.Timestamptz(6)
+
+  members                 OrganizationMember[]
+  invitations             Invitation[]
+  refreshSessions         RefreshTokenSession[]
+  sourceSystems           SourceSystem[]
+  sourceOwnershipRules    SourceOwnershipRule[]
+  importMappings          ImportMapping[]
+  importJobs              ImportJob[]
+  importFilePayloads      ImportFilePayload[]
+  rawImportRecords        RawImportRecord[]
+  dataQualityIssues       DataQualityIssue[]
+  productCategories       ProductCategory[]
+  products                Product[]
+  skus                    SKU[]
+  skuAliases              SKUAlias[]
+  warehouses              Warehouse[]
+  warehouseAliases        WarehouseAlias[]
+  warehouseSkuConfigs     WarehouseSKUConfiguration[]
+  suppliers               Supplier[]
+  supplierSkus            SupplierSKU[]
+  supplierLeadTimes       SupplierLeadTime[]
+  inventorySnapshots      InventorySnapshot[]
+  inventorySnapshotItems  InventorySnapshotItem[]
+  inventoryMovements      InventoryMovement[]
+  inventoryReservations   InventoryReservation[]
+  reconciliationRuns      ReconciliationRun[]
+  reconciledPositions     ReconciledInventoryPosition[]
+  reconciliationConflicts ReconciliationConflict[]
+  calculationResults      InventoryCalculationResult[]
+  stockoutRiskSnapshots   StockoutRiskSnapshot[]
+  salesDaily              SalesDaily[]
+  salesOrders             SalesOrder[]
+  salesOrderItems         SalesOrderItem[]
+  salesReturns            SalesReturn[]
+  purchaseOrders          PurchaseOrder[]
+  purchaseOrderItems      PurchaseOrderItem[]
+  purchaseOrderReceipts   PurchaseOrderReceipt[]
+  stockTransfers          StockTransfer[]
+  stockTransferItems      StockTransferItem[]
+  demandForecasts         DemandForecast[]
+  forecastAccuracies      ForecastAccuracy[]
+  calculationRuns         CalculationRun[]
+  recommendations         Recommendation[]
+  recommendationEvidences RecommendationEvidence[]
+  recommendationActions   RecommendationAction[]
+  recommendationOutcomes  RecommendationOutcome[]
+  inventoryAlerts         InventoryAlert[]
+  inventoryAlertActions   InventoryAlertAction[]
+  assistantConversations  AssistantConversation[]
+  assistantMessages       AssistantMessage[]
+  transferLanes           WarehouseTransferLane[]
+  excessSnapshots         ExcessInventorySnapshot[]
+  auditLogs               AuditLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  isActive     Boolean   @default(true)
+  tokenVersion Int       @default(1)
+  lastLoginAt  DateTime? @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @db.Timestamptz(6)
+
+  memberships         OrganizationMember[]
+  acceptedInvitations Invitation[]          @relation("AcceptedInvitationUser")
+  refreshSessions     RefreshTokenSession[]
+  passwordResetTokens PasswordResetToken[]
+  importJobs                  ImportJob[]
+  auditLogs                   AuditLog[]
+  recommendationActs          RecommendationAction[]
+  acknowledgedAlerts          InventoryAlert[]            @relation("AcknowledgedAlertsUser")
+  assignedAlerts              InventoryAlert[]            @relation("AssignedAlertsUser")
+  resolvedAlerts              InventoryAlert[]            @relation("ResolvedAlertsUser")
+  alertActions                InventoryAlertAction[]
+  confirmedSkuAliases         SKUAlias[]                  @relation("ConfirmedSkuAliasUser")
+  confirmedWarehouseAliases   WarehouseAlias[]            @relation("ConfirmedWarehouseAliasUser")
+  updatedSourceOwnershipRules SourceOwnershipRule[]       @relation("UpdatedSourceOwnershipRuleUser")
+  triggeredReconciliationRuns ReconciliationRun[]         @relation("TriggeredReconciliationRunUser")
+  resolvedConflicts           ReconciliationConflict[]    @relation("ResolvedConflictUser")
+  triggeredCalculationRuns    CalculationRun[]            @relation("TriggeredCalculationRunUser")
+  assignedRecommendations     Recommendation[]            @relation("AssignedRecommendationsUser")
+  createdRecommendations      Recommendation[]            @relation("CreatedRecommendationsUser")
+  reviewedRecommendations     Recommendation[]            @relation("ReviewedRecommendationsUser")
+  approvedRecommendations     Recommendation[]            @relation("ApprovedRecommendationsUser")
+  editedRecommendations       Recommendation[]            @relation("EditedRecommendationsUser")
+  rejectedRecommendations     Recommendation[]            @relation("RejectedRecommendationsUser")
+  completedRecommendations    Recommendation[]            @relation("CompletedRecommendationsUser")
+  assignedTransfers           StockTransfer[]             @relation("AssignedTransfersUser")
+  approvedTransfers           StockTransfer[]             @relation("ApprovedTransfersUser")
+  dispatchedTransfers         StockTransfer[]             @relation("DispatchedTransfersUser")
+  receivedTransfers           StockTransfer[]             @relation("ReceivedTransfersUser")
+  assignedPurchaseOrders      PurchaseOrder[]             @relation("AssignedPurchaseOrdersUser")
+  raisedPurchaseOrders        PurchaseOrder[]             @relation("RaisedPurchaseOrdersUser")
+  recordedPoReceipts          PurchaseOrderReceipt[]      @relation("PoReceiptRecordedByUser")
+  assistantConversations      AssistantConversation[]
+
+  @@map("users")
+}
+
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  role           OrgRole  @default(VIEWER)
+  isDefault      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sentInvitations Invitation[] @relation("InvitedByMember")
+
+  @@unique([organizationId, userId])
+  @@unique([organizationId, id])
+  @@index([userId, isActive])
+  @@map("organization_members")
+}
+
+model Invitation {
+  id                String           @id @default(uuid()) @db.Uuid
+  organizationId    String           @db.Uuid
+  email             String
+  role              OrgRole
+  tokenHash         String           @unique
+  status            InvitationStatus @default(PENDING)
+  invitedByMemberId String?          @db.Uuid
+  acceptedByUserId  String?          @db.Uuid
+  expiresAt         DateTime         @db.Timestamptz(6)
+  acceptedAt        DateTime?        @db.Timestamptz(6)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(6)
+
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedByMember OrganizationMember? @relation("InvitedByMember", fields: [organizationId, invitedByMemberId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  acceptedByUser  User?               @relation("AcceptedInvitationUser", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, email, status])
+  @@map("invitations")
+}
+
+model RefreshTokenSession {
+  id                   String    @id @default(uuid()) @db.Uuid
+  userId               String    @db.Uuid
+  activeOrganizationId String    @db.Uuid
+  familyId             String    @db.Uuid
+  tokenHash            String    @unique
+  expiresAt            DateTime  @db.Timestamptz(6)
+  revokedAt            DateTime? @db.Timestamptz(6)
+  replacedBySessionId  String?   @db.Uuid
+  userAgent            String?
+  ipAddress            String?
+  createdAt            DateTime  @default(now()) @db.Timestamptz(6)
+
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganization Organization @relation(fields: [activeOrganizationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, familyId])
+  @@index([expiresAt])
+  @@map("refresh_token_sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+// ============================================================================
+// 2. SOURCE GOVERNANCE & INGESTION
+// ============================================================================
+
+model SourceSystem {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  code           String
+  name           String
+  type           SourceSystemType @default(FILE_UPLOAD)
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(6)
+
+  organization                Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ownershipRules              SourceOwnershipRule[]         @relation("SourceOwnershipPrimarySource")
+  relatedByOwnershipRules     SourceOwnershipRule[]         @relation("SourceOwnershipRelatedSource")
+  importMappings              ImportMapping[]
+  importJobs                  ImportJob[]
+  rawImportRecords            RawImportRecord[]
+  inventorySnapshots          InventorySnapshot[]
+  inventoryMovements          InventoryMovement[]
+  salesDaily                  SalesDaily[]
+  salesOrders                 SalesOrder[]
+  purchaseOrders              PurchaseOrder[]
+  skuAliases                  SKUAlias[]
+  warehouseAliases            WarehouseAlias[]
+  reconciledPositions         ReconciledInventoryPosition[]
+  selectedInConflicts         ReconciliationConflict[]      @relation("SelectedConflictSourceSystem")
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@map("source_systems")
+}
+
+model SourceOwnershipRule {
+  id                    String               @id @default(uuid()) @db.Uuid
+  organizationId        String               @db.Uuid
+  sourceSystemId        String               @db.Uuid
+  warehouseId           String?              @db.Uuid
+  scopeKey              String               @default("ALL")
+  datasetType           DatasetType
+  priority              Int                  @default(100)
+  isPrimary             Boolean              @default(false)
+  reportGranularity     ReportGranularity    @default(FULL_SNAPSHOT)
+  quantityFieldMeaning  QuantityFieldMeaning @default(STANDARD_BUCKETS)
+  snapshotTimezone      String               @default("Asia/Kolkata")
+  dateInterpretation    DateInterpretation   @default(EXACT_TIMESTAMP)
+  includesReservedQty   Boolean              @default(true)
+  includesBlockedQty    Boolean              @default(true)
+  includesDamagedQty    Boolean              @default(false)
+  includesInTransitQty  Boolean              @default(false)
+  poolRelationship      PoolRelationship     @default(OVERLAPPING_POOL)
+  relatedSourceSystemId String?              @db.Uuid
+  autoResolveConflicts  Boolean              @default(true)
+  isActive              Boolean              @default(true)
+  notes                 String?
+  updatedByUserId       String?              @db.Uuid
+  createdAt             DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime             @updatedAt @db.Timestamptz(6)
+
+  organization        Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceSystem        SourceSystem  @relation("SourceOwnershipPrimarySource", fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: Cascade)
+  warehouse           Warehouse?    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  relatedSourceSystem SourceSystem? @relation("SourceOwnershipRelatedSource", fields: [organizationId, relatedSourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  updatedByUser       User?         @relation("UpdatedSourceOwnershipRuleUser", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, sourceSystemId, datasetType, scopeKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, datasetType, isActive])
+  @@map("source_ownership_rules")
+}
+
+model ImportMapping {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  sourceSystemId String?     @db.Uuid
+  name           String
+  datasetType    DatasetType
+  columnMapJson  Json
+  isDefault      Boolean     @default(false)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceSystem SourceSystem? @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  importJobs   ImportJob[]
+
+  @@unique([organizationId, datasetType, name])
+  @@unique([organizationId, id])
+  @@map("import_mappings")
+}
+
+model ImportJob {
+  id                    String          @id @default(uuid()) @db.Uuid
+  organizationId        String          @db.Uuid
+  uploadedByUserId      String?         @db.Uuid
+  sourceSystemId        String?         @db.Uuid
+  importMappingId       String?         @db.Uuid
+  datasetType           DatasetType
+  fileName              String
+  fileSizeBytes         Int
+  fileHash              String
+  sheetName             String?
+  sourceSystemName      String?
+  snapshotAt            DateTime?       @db.Timestamptz(6)
+  logicalKey            String?
+  columnMapJson         Json?
+  status                ImportJobStatus @default(QUEUED)
+  totalRows             Int             @default(0)
+  validRows             Int             @default(0)
+  errorRows             Int             @default(0)
+  warningRows           Int             @default(0)
+  duplicateRows         Int             @default(0)
+  unmappedSkuRows       Int             @default(0)
+  unmappedWarehouseRows Int             @default(0)
+  createdSnapshotsCount Int             @default(0)
+  errorMessage          String?
+  startedAt             DateTime?       @db.Timestamptz(6)
+  completedAt           DateTime?       @db.Timestamptz(6)
+  createdAt             DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime        @updatedAt @db.Timestamptz(6)
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedByUser     User?               @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  sourceSystem       SourceSystem?       @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  importMapping      ImportMapping?      @relation(fields: [organizationId, importMappingId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  filePayload        ImportFilePayload?
+  rawRecords         RawImportRecord[]
+  dataQualityIssues  DataQualityIssue[]
+  inventorySnapshots InventorySnapshot[]
+  salesDaily         SalesDaily[]
+  salesOrders        SalesOrder[]
+  purchaseOrders     PurchaseOrder[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, datasetType, createdAt])
+  @@index([organizationId, datasetType, fileHash])
+  @@index([organizationId, logicalKey])
+  @@index([organizationId, status])
+  @@map("import_jobs")
+}
+
+model ImportFilePayload {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  importJobId    String   @unique @db.Uuid
+  mimeType       String
+  contentBytes   Bytes
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  importJob    ImportJob    @relation(fields: [organizationId, importJobId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, importJobId])
+  @@unique([organizationId, id])
+  @@map("import_file_payloads")
+}
+
+model RawImportRecord {
+  id                    String      @id @default(uuid()) @db.Uuid
+  organizationId        String      @db.Uuid
+  importJobId           String      @db.Uuid
+  sourceSystemId        String?     @db.Uuid
+  datasetType           DatasetType
+  rowNumber             Int
+  externalSkuCode       String?
+  externalSkuName       String?
+  externalWarehouseCode String?
+  externalWarehouseName String?
+  rawTimestampText      String?
+  rawPayloadJson        Json
+  rowChecksum           String
+  createdAt             DateTime    @default(now()) @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  importJob    ImportJob     @relation(fields: [organizationId, importJobId], references: [organizationId, id], onDelete: Cascade)
+  sourceSystem SourceSystem? @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, importJobId, rowNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, datasetType, externalSkuCode])
+  @@index([organizationId, datasetType, externalWarehouseCode])
+  @@map("raw_import_records")
+}
+
+model DataQualityIssue {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  importJobId    String              @db.Uuid
+  rowNumber      Int?
+  field          String?
+  severity       DataQualitySeverity @default(ERROR)
+  errorCode      String
+  message        String
+  rawPayloadJson Json?
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  importJob    ImportJob    @relation(fields: [organizationId, importJobId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, importJobId, severity])
+  @@map("data_quality_issues")
+}
+
+// ============================================================================
+// 3. PRODUCT, SKU, WAREHOUSE & SUPPLIER MASTER DATA
+// ============================================================================
+
+model ProductCategory {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  code             String
+  name             String
+  parentCategoryId String?  @db.Uuid
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parentCategory ProductCategory?  @relation("CategoryHierarchy", fields: [organizationId, parentCategoryId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  childCategories ProductCategory[] @relation("CategoryHierarchy")
+  products       Product[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@map("product_categories")
+}
+
+model Product {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  productCode    String
+  name           String
+  brand          String?
+  description    String?
+  categoryId     String?  @db.Uuid
+  sourceRef      String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category     ProductCategory? @relation(fields: [organizationId, categoryId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  skus         SKU[]
+
+  @@unique([organizationId, productCode])
+  @@unique([organizationId, id])
+  @@index([organizationId, categoryId])
+  @@index([organizationId, isActive])
+  @@map("products")
+}
+
+model SKU {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @db.Uuid
+  productId          String?  @db.Uuid
+  skuCode            String
+  name               String
+  variant            String?
+  uom                String   @default("UNIT")
+  barcode            String?
+  costBasis          String?
+  unitCost           Decimal? @db.Decimal(14, 2)
+  sellingPrice       Decimal? @db.Decimal(14, 2)
+  currencyCode       String   @default("INR") @db.VarChar(3)
+  safetyStockDays    Int?
+  reorderHorizonDays Int?
+  sourceRef          String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(6)
+
+  organization           Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product                Product?                    @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  aliases                SKUAlias[]
+  warehouseConfigs       WarehouseSKUConfiguration[]
+  supplierSkus           SupplierSKU[]
+  inventorySnapshotItems InventorySnapshotItem[]
+  inventoryMovements     InventoryMovement[]
+  inventoryReservations  InventoryReservation[]
+  salesDaily             SalesDaily[]
+  salesOrderItems        SalesOrderItem[]
+  salesReturns           SalesReturn[]
+  purchaseOrderItems     PurchaseOrderItem[]
+  stockTransferItems     StockTransferItem[]
+  demandForecasts         DemandForecast[]
+  forecastAccuracies      ForecastAccuracy[]
+  calculationResults      InventoryCalculationResult[]
+  stockoutRiskSnapshots   StockoutRiskSnapshot[]
+  recommendations         Recommendation[]
+  inventoryAlerts         InventoryAlert[]
+  reconciledPositions     ReconciledInventoryPosition[]
+  reconciliationConflicts ReconciliationConflict[]
+  excessSnapshots         ExcessInventorySnapshot[]
+
+  @@unique([organizationId, skuCode])
+  @@unique([organizationId, id])
+  @@index([organizationId, productId])
+  @@index([organizationId, isActive])
+  @@index([organizationId, barcode])
+  @@map("skus")
+}
+
+model SKUAlias {
+  id                String             @id @default(uuid()) @db.Uuid
+  organizationId    String             @db.Uuid
+  skuId             String?            @db.Uuid
+  sourceSystemId    String?            @db.Uuid
+  sourceScopeKey    String             @default("GLOBAL")
+  aliasCode         String
+  externalName      String?
+  channel           String?
+  status            AliasMappingStatus @default(CONFIRMED)
+  mappingMethod     AliasMappingMethod @default(MANUAL)
+  confidence        AliasConfidence    @default(HIGH)
+  confidenceScore   Decimal?           @db.Decimal(5, 4)
+  notes             String?
+  confirmedByUserId String?            @db.Uuid
+  confirmedAt       DateTime?          @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku             SKU?          @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sourceSystem    SourceSystem? @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  confirmedByUser User?         @relation("ConfirmedSkuAliasUser", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, sourceScopeKey, aliasCode])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId])
+  @@index([organizationId, status])
+  @@map("sku_aliases")
+}
+
+model WarehouseAlias {
+  id                String             @id @default(uuid()) @db.Uuid
+  organizationId    String             @db.Uuid
+  warehouseId       String?            @db.Uuid
+  sourceSystemId    String?            @db.Uuid
+  sourceScopeKey    String             @default("GLOBAL")
+  externalCode      String
+  externalName      String?
+  status            AliasMappingStatus @default(CONFIRMED)
+  mappingMethod     AliasMappingMethod @default(MANUAL)
+  confidence        AliasConfidence    @default(HIGH)
+  confidenceScore   Decimal?           @db.Decimal(5, 4)
+  notes             String?
+  confirmedByUserId String?            @db.Uuid
+  confirmedAt       DateTime?          @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @updatedAt @db.Timestamptz(6)
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse       Warehouse?    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sourceSystem    SourceSystem? @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  confirmedByUser User?         @relation("ConfirmedWarehouseAliasUser", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, sourceScopeKey, externalCode])
+  @@unique([organizationId, id])
+  @@index([organizationId, warehouseId])
+  @@index([organizationId, status])
+  @@map("warehouse_aliases")
+}
+
+model Warehouse {
+  id                   String   @id @default(uuid()) @db.Uuid
+  organizationId       String   @db.Uuid
+  code                 String
+  name                 String
+  city                 String?
+  state                String?
+  address              String?
+  timezone             String?
+  notes                String?
+  countryCode          String   @default("IN") @db.VarChar(2)
+  isFulfillmentEnabled Boolean  @default(true)
+  isActive             Boolean  @default(true)
+  sourceRef            String?
+  createdAt            DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @db.Timestamptz(6)
+
+  organization            Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  aliases                 WarehouseAlias[]
+  sourceOwnershipRules    SourceOwnershipRule[]
+  skuConfigs              WarehouseSKUConfiguration[]
+  inventorySnapshots      InventorySnapshot[]
+  inventorySnapshotItems  InventorySnapshotItem[]
+  inventoryMovements      InventoryMovement[]
+  inventoryReservations   InventoryReservation[]
+  salesDaily              SalesDaily[]
+  salesOrders             SalesOrder[]
+  salesReturns            SalesReturn[]
+  purchaseOrders          PurchaseOrder[]
+  purchaseOrderReceipts   PurchaseOrderReceipt[]
+  outgoingTransfers       StockTransfer[]               @relation("SourceWarehouseTransfers")
+  incomingTransfers       StockTransfer[]               @relation("DestinationWarehouseTransfers")
+  demandForecasts         DemandForecast[]
+  forecastAccuracies      ForecastAccuracy[]
+  calculationResults      InventoryCalculationResult[]
+  stockoutRiskSnapshots   StockoutRiskSnapshot[]
+  recommendations         Recommendation[]              @relation("PrimaryWarehouseRecommendations")
+  sourceRecommendations   Recommendation[]              @relation("SourceWarehouseRecommendations")
+  inventoryAlerts         InventoryAlert[]
+  reconciledPositions     ReconciledInventoryPosition[]
+  reconciliationConflicts ReconciliationConflict[]
+  outgoingTransferLanes   WarehouseTransferLane[]       @relation("SourceLaneWarehouses")
+  incomingTransferLanes   WarehouseTransferLane[]       @relation("DestinationLaneWarehouses")
+  excessSnapshots         ExcessInventorySnapshot[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@index([organizationId, isActive])
+  @@map("warehouses")
+}
+
+model WarehouseSKUConfiguration {
+  id                      String   @id @default(uuid()) @db.Uuid
+  organizationId          String   @db.Uuid
+  warehouseId             String   @db.Uuid
+  skuId                   String   @db.Uuid
+  safetyStockDays         Int?
+  minReorderQty           Int?
+  maxStockQty             Int?
+  isStockingEnabled       Boolean  @default(true)
+  isTransferOutAllowed    Boolean  @default(true)
+  minTransferReserveUnits Int      @default(0)
+  transferPackSize        Int?
+  minTransferQty          Int?
+  createdAt               DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Cascade)
+  sku          SKU          @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, warehouseId, skuId])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId])
+  @@map("warehouse_sku_configurations")
+}
+
+model WarehouseTransferLane {
+  id                     String   @id @default(uuid()) @db.Uuid
+  organizationId         String   @db.Uuid
+  sourceWarehouseId      String   @db.Uuid
+  destinationWarehouseId String   @db.Uuid
+  transitDays            Int?
+  transferCostPerUnit    Decimal? @db.Decimal(14, 2)
+  fixedTransferCost      Decimal? @db.Decimal(14, 2)
+  packSize               Int?
+  minTransferQty         Int?
+  isActive               Boolean  @default(true)
+  notes                  String?
+  createdAt              DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @db.Timestamptz(6)
+
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceWarehouse      Warehouse    @relation("SourceLaneWarehouses", fields: [organizationId, sourceWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  destinationWarehouse Warehouse    @relation("DestinationLaneWarehouses", fields: [organizationId, destinationWarehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, sourceWarehouseId, destinationWarehouseId])
+  @@unique([organizationId, id])
+  @@index([organizationId, isActive])
+  @@map("warehouse_transfer_lanes")
+}
+
+model Supplier {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organizationId      String   @db.Uuid
+  code                String
+  name                String
+  contactPerson       String?
+  contactEmail        String?
+  phone               String?
+  address             String?
+  paymentTerms        String?
+  currencyCode        String   @default("INR") @db.VarChar(3)
+  defaultLeadTimeDays Int?
+  defaultMoqUnits     Int?
+  minOrderValue       Decimal? @db.Decimal(14, 2)
+  moqNotes            String?
+  reliabilityScore    Decimal? @db.Decimal(5, 2)
+  sourceRef           String?
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(6)
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplierSkus    SupplierSKU[]
+  purchaseOrders  PurchaseOrder[]
+  recommendations Recommendation[]
+  inventoryAlerts InventoryAlert[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@index([organizationId, isActive])
+  @@map("suppliers")
+}
+
+model SupplierSKU {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  supplierId     String   @db.Uuid
+  skuId          String   @db.Uuid
+  supplierSkuRef String?
+  unitCost       Decimal? @db.Decimal(14, 2)
+  currencyCode   String   @default("INR") @db.VarChar(3)
+  moqUnits       Int?
+  orderMultiple  Int?
+  minOrderValue  Decimal? @db.Decimal(14, 2)
+  leadTimeDays   Int?
+  isPrimary      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier     Supplier           @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Cascade)
+  sku          SKU                @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Cascade)
+  leadTimes    SupplierLeadTime[]
+
+  @@unique([organizationId, supplierId, skuId])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId])
+  @@map("supplier_skus")
+}
+
+model SupplierLeadTime {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  supplierSkuId  String   @db.Uuid
+  leadTimeDays   Int
+  effectiveFrom  DateTime @db.Timestamptz(6)
+  notes          String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplierSku  SupplierSKU  @relation(fields: [organizationId, supplierSkuId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, supplierSkuId, effectiveFrom])
+  @@map("supplier_lead_times")
+}
+
+// ============================================================================
+// 4. IMMUTABLE INVENTORY SNAPSHOTS, MOVEMENTS & RESERVATIONS
+// ============================================================================
+
+model InventorySnapshot {
+  id                 String   @id @default(uuid()) @db.Uuid
+  organizationId     String   @db.Uuid
+  warehouseId        String?  @db.Uuid
+  sourceSystemId     String?  @db.Uuid
+  importJobId        String?  @db.Uuid
+  snapshotAt         DateTime @db.Timestamptz(6)
+  logicalSnapshotKey String?
+  externalRef        String?
+  createdAt          DateTime @default(now()) @db.Timestamptz(6)
+
+  organization        Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse           Warehouse?                    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sourceSystem        SourceSystem?                 @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  importJob           ImportJob?                    @relation(fields: [organizationId, importJobId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  items               InventorySnapshotItem[]
+  reconciledPositions ReconciledInventoryPosition[]
+  selectedInConflicts ReconciliationConflict[]      @relation("SelectedConflictSnapshot")
+
+  @@unique([organizationId, logicalSnapshotKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, warehouseId, snapshotAt])
+  @@index([organizationId, snapshotAt])
+  @@map("inventory_snapshots")
+}
+
+model ReconciliationRun {
+  id                      String    @id @default(uuid()) @db.Uuid
+  organizationId          String    @db.Uuid
+  triggeredByUserId       String?   @db.Uuid
+  triggerType             String    @default("MANUAL")
+  status                  String    @default("COMPLETED")
+  totalPositionsEvaluated Int       @default(0)
+  reconciledCount         Int       @default(0)
+  ruleResolvedCount       Int       @default(0)
+  openConflictCount       Int       @default(0)
+  manuallyResolvedCount   Int       @default(0)
+  unavailableCount        Int       @default(0)
+  startedAt               DateTime  @default(now()) @db.Timestamptz(6)
+  completedAt             DateTime? @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization    Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  triggeredByUser User?                         @relation("TriggeredReconciliationRunUser", fields: [triggeredByUserId], references: [id], onDelete: SetNull)
+  positions       ReconciledInventoryPosition[]
+  conflicts       ReconciliationConflict[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt])
+  @@map("reconciliation_runs")
+}
+
+model ReconciledInventoryPosition {
+  id                          String               @id @default(uuid()) @db.Uuid
+  organizationId              String               @db.Uuid
+  runId                       String?              @db.Uuid
+  skuId                       String               @db.Uuid
+  warehouseId                 String               @db.Uuid
+  onHandQty                   Int?
+  reservedQty                 Int?
+  damagedQty                  Int?
+  blockedQty                  Int?
+  availableQty                Int?
+  inTransitQty                Int?
+  status                      ReconciliationStatus
+  authoritativeSourceSystemId String?              @db.Uuid
+  authoritativeSnapshotId     String?              @db.Uuid
+  ruleExplanation             String
+  provenanceJson              Json
+  reconciledAt                DateTime             @db.Timestamptz(6)
+  createdAt                   DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt                   DateTime             @updatedAt @db.Timestamptz(6)
+
+  organization              Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run                       ReconciliationRun? @relation(fields: [organizationId, runId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sku                       SKU                @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse                 Warehouse          @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  authoritativeSourceSystem SourceSystem?      @relation(fields: [organizationId, authoritativeSourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction, map: "reconciled_pos_auth_src_fk")
+  authoritativeSnapshot     InventorySnapshot? @relation(fields: [organizationId, authoritativeSnapshotId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction, map: "reconciled_pos_auth_snap_fk")
+
+  @@unique([organizationId, skuId, warehouseId])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@map("reconciled_inventory_positions")
+}
+
+model ReconciliationConflict {
+  id                         String                       @id @default(uuid()) @db.Uuid
+  organizationId             String                       @db.Uuid
+  runId                      String?                      @db.Uuid
+  skuId                      String                       @db.Uuid
+  warehouseId                String                       @db.Uuid
+  status                     ReconciliationConflictStatus @default(OPEN)
+  conflictHash               String
+  candidatesJson             Json
+  selectedSourceSystemId     String?                      @db.Uuid
+  selectedSnapshotId         String?                      @db.Uuid
+  manualOverrideAvailableQty Int?
+  resolutionReason           String?
+  resolvedByUserId           String?                      @db.Uuid
+  resolvedAt                 DateTime?                    @db.Timestamptz(6)
+  createdAt                  DateTime                     @default(now()) @db.Timestamptz(6)
+  updatedAt                  DateTime                     @updatedAt @db.Timestamptz(6)
+
+  organization         Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run                  ReconciliationRun? @relation(fields: [organizationId, runId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sku                  SKU                @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse            Warehouse          @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  selectedSourceSystem SourceSystem?      @relation("SelectedConflictSourceSystem", fields: [organizationId, selectedSourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  selectedSnapshot     InventorySnapshot? @relation("SelectedConflictSnapshot", fields: [organizationId, selectedSnapshotId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  resolvedByUser       User?              @relation("ResolvedConflictUser", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, skuId, warehouseId])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@map("reconciliation_conflicts")
+}
+
+enum InventoryDisposition {
+  SELLABLE
+  UNSELLABLE
+  UNKNOWN
+}
+
+model InventorySnapshotItem {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @db.Uuid
+  snapshotId     String                @db.Uuid
+  skuId          String                @db.Uuid
+  warehouseId    String                @db.Uuid
+  onHandQty      Int?
+  reservedQty    Int?
+  damagedQty     Int?
+  blockedQty     Int?
+  availableQty   Int?
+  inTransitQty   Int?
+  unitCost       Decimal?              @db.Decimal(14, 2)
+  mrp            Decimal?              @db.Decimal(14, 2)
+  expiryDate     DateTime?             @db.Timestamptz(6)
+  disposition    InventoryDisposition?
+  sourceRef      String?
+  createdAt      DateTime              @default(now()) @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  snapshot     InventorySnapshot @relation(fields: [organizationId, snapshotId], references: [organizationId, id], onDelete: Cascade)
+  sku          SKU               @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse         @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, snapshotId, skuId, warehouseId])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId, warehouseId])
+  @@map("inventory_snapshot_items")
+}
+
+model InventoryMovement {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  skuId          String       @db.Uuid
+  warehouseId    String       @db.Uuid
+  sourceSystemId String?      @db.Uuid
+  movementType   MovementType
+  quantityDelta  Int
+  occurredAt     DateTime     @db.Timestamptz(6)
+  referenceType  String?
+  referenceId    String?
+  externalRef    String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku          SKU           @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse     @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  sourceSystem SourceSystem? @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId, warehouseId, occurredAt])
+  @@map("inventory_movements")
+}
+
+model InventoryReservation {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid
+  skuId          String            @db.Uuid
+  warehouseId    String            @db.Uuid
+  salesOrderId   String?           @db.Uuid
+  quantity       Int
+  status         ReservationStatus @default(ACTIVE)
+  reservedAt     DateTime          @db.Timestamptz(6)
+  expiresAt      DateTime?         @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku          SKU          @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  salesOrder   SalesOrder?  @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId, warehouseId, status])
+  @@map("inventory_reservations")
+}
+
+// ============================================================================
+// 5. SALES, ORDERS, RETURNS, PURCHASE ORDERS & TRANSFERS
+// ============================================================================
+
+model SalesDaily {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  skuId          String   @db.Uuid
+  warehouseId    String?  @db.Uuid
+  sourceSystemId String?  @db.Uuid
+  importJobId    String?  @db.Uuid
+  channel        String   @default("ALL")
+  salesDate      DateTime @db.Date
+  unitsSold      Int
+  netRevenue     Decimal? @db.Decimal(14, 2)
+  logicalRowKey  String?
+  sourceRef      String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku          SKU           @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse?    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sourceSystem SourceSystem? @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  importJob    ImportJob?    @relation(fields: [organizationId, importJobId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, logicalRowKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId, salesDate])
+  @@index([organizationId, warehouseId, salesDate])
+  @@map("sales_daily")
+}
+
+model SalesOrder {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  warehouseId     String?  @db.Uuid
+  sourceSystemId  String?  @db.Uuid
+  importJobId     String?  @db.Uuid
+  orderNumber     String
+  channel         String
+  orderDate       DateTime @db.Timestamptz(6)
+  status          String
+  totalNetAmount  Decimal? @db.Decimal(14, 2)
+  currencyCode    String   @default("INR") @db.VarChar(3)
+  externalRef     String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse    Warehouse?             @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sourceSystem SourceSystem?          @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  importJob    ImportJob?             @relation(fields: [organizationId, importJobId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  items        SalesOrderItem[]
+  returns      SalesReturn[]
+  reservations InventoryReservation[]
+
+  @@unique([organizationId, orderNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, orderDate])
+  @@map("sales_orders")
+}
+
+model SalesOrderItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  salesOrderId   String   @db.Uuid
+  skuId          String   @db.Uuid
+  quantity       Int
+  unitPrice      Decimal? @db.Decimal(14, 2)
+  netLineTotal   Decimal? @db.Decimal(14, 2)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salesOrder   SalesOrder    @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Cascade)
+  sku          SKU           @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  returns      SalesReturn[]
+
+  @@unique([organizationId, salesOrderId, skuId])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId])
+  @@map("sales_order_items")
+}
+
+model SalesReturn {
+  id               String     @id @default(uuid()) @db.Uuid
+  organizationId   String     @db.Uuid
+  salesOrderId     String?    @db.Uuid
+  salesOrderItemId String?    @db.Uuid
+  skuId            String     @db.Uuid
+  warehouseId      String?    @db.Uuid
+  returnedQty      Int
+  isResellable     Boolean    @default(false)
+  returnDate       DateTime   @db.Timestamptz(6)
+  reason           String?
+  sourceRef        String?
+  createdAt        DateTime   @default(now()) @db.Timestamptz(6)
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salesOrder     SalesOrder?     @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  salesOrderItem SalesOrderItem? @relation(fields: [organizationId, salesOrderItemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sku            SKU             @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse      Warehouse?      @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId, returnDate])
+  @@map("sales_returns")
+}
+
+model PurchaseOrder {
+  id                     String    @id @default(uuid()) @db.Uuid
+  organizationId         String    @db.Uuid
+  poNumber               String
+  supplierId             String    @db.Uuid
+  destinationWarehouseId String    @db.Uuid
+  sourceSystemId         String?   @db.Uuid
+  importJobId            String?   @db.Uuid
+  status                 PoStatus  @default(UNCONFIRMED)
+  isAdvisoryOnly         Boolean   @default(true)
+  workflowStage          String    @default("IMPORTED")
+  sourceRecommendationId String?   @db.Uuid
+  assignedToUserId       String?   @db.Uuid
+  markedRaisedByUserId   String?   @db.Uuid
+  markedRaisedAt         DateTime? @db.Timestamptz(6)
+  dispatchedAt           DateTime? @db.Timestamptz(6)
+  notes                  String?
+  orderDate              DateTime  @db.Timestamptz(6)
+  expectedDeliveryDate   DateTime? @db.Timestamptz(6)
+  confirmedAt            DateTime? @db.Timestamptz(6)
+  actualFirstReceiptAt   DateTime? @db.Timestamptz(6)
+  actualFinalReceiptAt   DateTime? @db.Timestamptz(6)
+  supplierDelayDays      Int?
+  cancellationReason     String?
+  externalRef            String?
+  createdAt              DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @db.Timestamptz(6)
+
+  organization         Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier             Supplier                @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  destinationWarehouse Warehouse               @relation(fields: [organizationId, destinationWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  sourceSystem         SourceSystem?           @relation(fields: [organizationId, sourceSystemId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  importJob            ImportJob?              @relation(fields: [organizationId, importJobId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  assignedToUser       User?                   @relation("AssignedPurchaseOrdersUser", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  markedRaisedByUser   User?                   @relation("RaisedPurchaseOrdersUser", fields: [markedRaisedByUserId], references: [id], onDelete: SetNull)
+  items                PurchaseOrderItem[]
+  receipts             PurchaseOrderReceipt[]
+  recommendations      Recommendation[]
+  inventoryAlerts      InventoryAlert[]
+  outcomes             RecommendationOutcome[]
+
+  @@unique([organizationId, poNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, status, expectedDeliveryDate])
+  @@index([organizationId, destinationWarehouseId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  purchaseOrderId String   @db.Uuid
+  skuId           String   @db.Uuid
+  recommendedQty  Int?
+  approvedQty     Int?
+  draftQty        Int?
+  orderedQty      Int
+  confirmedQty    Int?
+  receivedQty     Int      @default(0)
+  cancelledQty    Int      @default(0)
+  lineStatus      String   @default("OPEN")
+  unitCost        Decimal? @db.Decimal(14, 2)
+  currencyCode    String   @default("INR") @db.VarChar(3)
+  adjustmentNotes String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  organization  Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder          @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Cascade)
+  sku           SKU                    @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  receipts      PurchaseOrderReceipt[]
+
+  @@unique([organizationId, purchaseOrderId, skuId])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId])
+  @@map("purchase_order_items")
+}
+
+model PurchaseOrderReceipt {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organizationId      String   @db.Uuid
+  purchaseOrderId     String   @db.Uuid
+  purchaseOrderItemId String   @db.Uuid
+  warehouseId         String   @db.Uuid
+  receivedByUserId    String?  @db.Uuid
+  receiptNumber       String
+  acceptedQty         Int
+  damagedQty          Int      @default(0)
+  notes               String?
+  receivedAt          DateTime @db.Timestamptz(6)
+  sourceRef           String?
+  createdAt           DateTime @default(now()) @db.Timestamptz(6)
+
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrder     PurchaseOrder     @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Cascade)
+  purchaseOrderItem PurchaseOrderItem @relation(fields: [organizationId, purchaseOrderItemId], references: [organizationId, id], onDelete: Cascade)
+  warehouse         Warehouse         @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  receivedByUser    User?             @relation("PoReceiptRecordedByUser", fields: [receivedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, receiptNumber, purchaseOrderItemId])
+  @@unique([organizationId, id])
+  @@index([organizationId, purchaseOrderId, receivedAt])
+  @@map("purchase_order_receipts")
+}
+
+model StockTransfer {
+  id                     String         @id @default(uuid()) @db.Uuid
+  organizationId         String         @db.Uuid
+  transferNumber         String
+  sourceWarehouseId      String         @db.Uuid
+  destinationWarehouseId String         @db.Uuid
+  status                 TransferStatus @default(RECOMMENDED)
+  isAdvisoryOnly         Boolean        @default(true)
+  sourceRecommendationId String?        @db.Uuid
+  assignedToUserId       String?        @db.Uuid
+  approvedByUserId       String?        @db.Uuid
+  approvedAt             DateTime?      @db.Timestamptz(6)
+  dispatchedByUserId     String?        @db.Uuid
+  dispatchedAt           DateTime?      @db.Timestamptz(6)
+  receivedByUserId       String?        @db.Uuid
+  receivedAt             DateTime?      @db.Timestamptz(6)
+  estimatedTransitDays   Int?
+  estimatedTransferCost  Decimal?       @db.Decimal(14, 2)
+  actualDelayDays        Int?
+  cancellationReason     String?
+  notes                  String?
+  discrepancyNotes       String?
+  requestedAt            DateTime       @db.Timestamptz(6)
+  expectedArrivalDate    DateTime?      @db.Timestamptz(6)
+  createdAt              DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime       @updatedAt @db.Timestamptz(6)
+
+  organization          Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sourceWarehouse       Warehouse               @relation("SourceWarehouseTransfers", fields: [organizationId, sourceWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  destinationWarehouse  Warehouse               @relation("DestinationWarehouseTransfers", fields: [organizationId, destinationWarehouseId], references: [organizationId, id], onDelete: Restrict)
+  assignedToUser        User?                   @relation("AssignedTransfersUser", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  approvedByUser        User?                   @relation("ApprovedTransfersUser", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  dispatchedByUser      User?                   @relation("DispatchedTransfersUser", fields: [dispatchedByUserId], references: [id], onDelete: SetNull)
+  receivedByUser        User?                   @relation("ReceivedTransfersUser", fields: [receivedByUserId], references: [id], onDelete: SetNull)
+  items                 StockTransferItem[]
+  linkedRecommendations Recommendation[]        @relation("RecommendationStockTransfer")
+  outcomes              RecommendationOutcome[]
+
+  @@unique([organizationId, transferNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @db.Uuid
+  stockTransferId   String   @db.Uuid
+  skuId             String   @db.Uuid
+  recommendedQty    Int?
+  approvedQty       Int?
+  draftQty          Int?
+  requestedQty      Int
+  shippedQty        Int      @default(0)
+  receivedQty       Int      @default(0)
+  damagedQty        Int      @default(0)
+  discrepancyQty    Int      @default(0)
+  discrepancyReason String?
+  unitCostBasis     Decimal? @db.Decimal(14, 2)
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(6)
+
+  organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  stockTransfer StockTransfer @relation(fields: [organizationId, stockTransferId], references: [organizationId, id], onDelete: Cascade)
+  sku           SKU           @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, stockTransferId, skuId])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId])
+  @@map("stock_transfer_items")
+}
+
+// ============================================================================
+// 6. FORECASTING, RECOMMENDATIONS, ALERTS & AUDIT TRAIL
+// ============================================================================
+
+model DemandForecast {
+  id                    String           @id @default(uuid()) @db.Uuid
+  organizationId        String           @db.Uuid
+  skuId                 String           @db.Uuid
+  warehouseId           String?          @db.Uuid
+  scopeKey              String           @default("SKU_TOTAL")
+  forecastDate          DateTime         @db.Date
+  horizonDays           Int
+  expectedDailyQty      Decimal?         @db.Decimal(14, 4)
+  proj7d                Decimal?         @db.Decimal(14, 4)
+  proj15d               Decimal?         @db.Decimal(14, 4)
+  proj30d               Decimal?         @db.Decimal(14, 4)
+  proj60d               Decimal?         @db.Decimal(14, 4)
+  proj90d               Decimal?         @db.Decimal(14, 4)
+  windowStartDate       DateTime?        @db.Date
+  windowEndDate         DateTime?        @db.Date
+  grossUnitsSold        Int?
+  returnedUnits         Int?
+  stockoutSuppressedDays Int             @default(0)
+  confidenceStatus      ConfidenceStatus
+  historyDaysUsed       Int
+  methodCode            String
+  formulaVersion        String?
+  warningsJson          Json?
+  isLatest              Boolean          @default(true)
+  calculatedAt          DateTime         @db.Timestamptz(6)
+  createdAt             DateTime         @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku          SKU          @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Cascade)
+  warehouse    Warehouse?   @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId, warehouseId, forecastDate])
+  @@index([organizationId, isLatest, methodCode])
+  @@map("demand_forecasts")
+}
+
+model ForecastAccuracy {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organizationId  String                 @db.Uuid
+  skuId           String                 @db.Uuid
+  warehouseId     String?                @db.Uuid
+  scopeKey        String                 @default("SKU_TOTAL")
+  methodCode      String                 @default("MA_30")
+  periodStart     DateTime               @db.Date
+  periodEnd       DateTime               @db.Date
+  forecastedQty   Decimal                @db.Decimal(14, 4)
+  actualQty       Decimal                @db.Decimal(14, 4)
+  wape            Decimal?               @db.Decimal(8, 4)
+  mape            Decimal?               @db.Decimal(8, 4)
+  bias            Decimal?               @db.Decimal(14, 4)
+  status          ForecastAccuracyStatus @default(COMPUTED)
+  explanation     String?
+  sourceDatesJson Json?
+  calculatedAt    DateTime               @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku          SKU          @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Cascade)
+  warehouse    Warehouse?   @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, skuId, scopeKey, methodCode, periodStart, periodEnd])
+  @@unique([organizationId, id])
+  @@index([organizationId, skuId, periodEnd])
+  @@map("forecast_accuracies")
+}
+
+model StockoutRiskSnapshot {
+  id                          String            @id @default(uuid()) @db.Uuid
+  organizationId              String            @db.Uuid
+  skuId                       String            @db.Uuid
+  warehouseId                 String            @db.Uuid
+  riskLabel                   StockoutRiskLabel
+  availableQty                Int?
+  eligibleInboundQty          Int               @default(0)
+  forecastMethod              String
+  forecastDailyDemand         Decimal?          @db.Decimal(14, 4)
+  simpleStockCoverDays        Decimal?          @db.Decimal(14, 4)
+  timePhasedStockoutDate      DateTime?         @db.Date
+  daysUntilStockout           Int?
+  firstShortageBeforeInbound  Boolean           @default(false)
+  supplierLeadTimeDays        Int?
+  feasibleReplenishmentDate   DateTime?         @db.Date
+  reorderPointQty             Decimal?          @db.Decimal(14, 4)
+  highRiskThresholdQty        Decimal?          @db.Decimal(14, 4)
+  planningHorizonDays         Int               @default(30)
+  latestInventoryAt           DateTime?         @db.Timestamptz(6)
+  latestSalesDate             DateTime?         @db.Date
+  projectedCurveJson          Json
+  thresholdExplanation        String
+  warningsJson                Json
+  calculatedAt                DateTime          @db.Timestamptz(6)
+  createdAt                   DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt                   DateTime          @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku          SKU          @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, skuId, warehouseId])
+  @@unique([organizationId, id])
+  @@index([organizationId, riskLabel])
+  @@index([organizationId, warehouseId, riskLabel])
+  @@map("stockout_risk_snapshots")
+}
+
+model ExcessInventorySnapshot {
+  id                      String               @id @default(uuid()) @db.Uuid
+  organizationId          String               @db.Uuid
+  skuId                   String               @db.Uuid
+  warehouseId             String               @db.Uuid
+  classification          ExcessClassification
+  isExcess                Boolean              @default(false)
+  isSlowMoving            Boolean              @default(false)
+  isNonMoving             Boolean              @default(false)
+  isHighCover             Boolean              @default(false)
+  isDecliningDemand       Boolean              @default(false)
+  hasNoRecentSales        Boolean              @default(false)
+  availableQty            Int?
+  onHandQty               Int?
+  targetStockQty          Decimal?             @db.Decimal(14, 4)
+  excessUnits             Decimal?             @db.Decimal(14, 4)
+  stockCoverDays          Decimal?             @db.Decimal(14, 4)
+  unitCost                Decimal?             @db.Decimal(14, 2)
+  costBasis               String?
+  currencyCode            String               @default("INR") @db.VarChar(3)
+  excessValueAmount       Decimal?             @db.Decimal(14, 2)
+  availableInventoryValue Decimal?             @db.Decimal(14, 2)
+  onHandInventoryValue    Decimal?             @db.Decimal(14, 2)
+  recentDailyDemand       Decimal?             @db.Decimal(14, 4)
+  priorDailyDemand        Decimal?             @db.Decimal(14, 4)
+  demandTrendPct          Decimal?             @db.Decimal(8, 2)
+  lastSaleDate            DateTime?            @db.Date
+  daysSinceLastSale       Int?
+  lastReceiptDate         DateTime?            @db.Date
+  inventoryAgeDays        Int?
+  ageBasis                String?
+  ageBucket               String               @default("UNKNOWN")
+  latestInventoryAt       DateTime?            @db.Timestamptz(6)
+  latestSalesDate         DateTime?            @db.Date
+  suggestedActionsJson    Json
+  warningsJson            Json
+  traceJson               Json
+  calculatedAt            DateTime             @db.Timestamptz(6)
+  createdAt               DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime             @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku          SKU          @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse    Warehouse    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, skuId, warehouseId])
+  @@unique([organizationId, id])
+  @@index([organizationId, classification])
+  @@index([organizationId, warehouseId, classification])
+  @@map("excess_inventory_snapshots")
+}
+
+model CalculationRun {
+  id                      String    @id @default(uuid()) @db.Uuid
+  organizationId          String    @db.Uuid
+  triggeredByUserId       String?   @db.Uuid
+  triggerType             String    @default("MANUAL")
+  status                  String    @default("COMPLETED")
+  asOfDate                DateTime  @db.Timestamptz(6)
+  formulaVersion          String
+  totalPositionsEvaluated Int       @default(0)
+  computedCount           Int       @default(0)
+  warningCount            Int       @default(0)
+  unavailableCount        Int       @default(0)
+  errorMessage            String?
+  startedAt               DateTime  @default(now()) @db.Timestamptz(6)
+  completedAt             DateTime? @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @db.Timestamptz(6)
+
+  organization    Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  triggeredByUser User?                        @relation("TriggeredCalculationRunUser", fields: [triggeredByUserId], references: [id], onDelete: SetNull)
+  results         InventoryCalculationResult[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, createdAt])
+  @@map("calculation_runs")
+}
+
+model InventoryCalculationResult {
+  id                        String                  @id @default(uuid()) @db.Uuid
+  organizationId            String                  @db.Uuid
+  calculationRunId          String                  @db.Uuid
+  skuId                     String                  @db.Uuid
+  warehouseId               String                  @db.Uuid
+  onHandQty                 Int?
+  reservedQty               Int?
+  damagedQty                Int?
+  blockedQty                Int?
+  availableQty              Int?
+  inTransitQty              Int?
+  eligibleInboundQty        Int                     @default(0)
+  unconfirmedPoQty          Int                     @default(0)
+  historicalDailyDemand     Decimal?                @db.Decimal(14, 4)
+  forecastDailyDemand       Decimal?                @db.Decimal(14, 4)
+  safetyStockQty            Decimal?                @db.Decimal(14, 4)
+  safetyStockMethod         String                  @default("DAYS_OF_COVER")
+  stockCoverDays            Decimal?                @db.Decimal(14, 4)
+  leadTimeDemandQty         Decimal?                @db.Decimal(14, 4)
+  reorderPointQty           Decimal?                @db.Decimal(14, 4)
+  targetStockQty            Decimal?                @db.Decimal(14, 4)
+  netPurchaseRequirementQty Decimal?                @db.Decimal(14, 4)
+  recommendedOrderQty       Int?
+  stockoutDate              DateTime?               @db.Date
+  daysUntilStockout         Int?
+  hasPartialStockout        Boolean                 @default(false)
+  excessUnits               Decimal?                @db.Decimal(14, 4)
+  excessValueAmount         Decimal?                @db.Decimal(14, 2)
+  unitCost                  Decimal?                @db.Decimal(14, 2)
+  costBasis                 String?
+  currencyCode              String                  @default("INR") @db.VarChar(3)
+  effectiveLeadTimeDays     Int?
+  status                    CalculationResultStatus
+  traceJson                 Json
+  calculatedAt              DateTime                @db.Timestamptz(6)
+  createdAt                 DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt                 DateTime                @updatedAt @db.Timestamptz(6)
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  calculationRun CalculationRun @relation(fields: [organizationId, calculationRunId], references: [organizationId, id], onDelete: Cascade)
+  sku            SKU            @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: Restrict)
+  warehouse      Warehouse      @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, skuId, warehouseId])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, calculationRunId])
+  @@map("inventory_calculation_results")
+}
+
+model Recommendation {
+  id                    String                        @id @default(uuid()) @db.Uuid
+  organizationId        String                        @db.Uuid
+  type                  RecommendationType
+  issueKey              String?
+  version               Int                           @default(1)
+  priorityScore         Decimal                       @db.Decimal(8, 2)
+  priorityBand          PriorityBand
+  priorityReason        String?
+  confidenceStatus      ConfidenceStatus
+  workflowStatus        String                        @default("PROPOSED")
+  lifecycleStatus       RecommendationLifecycleStatus @default(NEW)
+  skuId                 String?                       @db.Uuid
+  warehouseId           String?                       @db.Uuid
+  sourceWarehouseId     String?                       @db.Uuid
+  supplierId            String?                       @db.Uuid
+  purchaseOrderId       String?                       @db.Uuid
+  stockTransferId       String?                       @db.Uuid
+  assignedToUserId        String?                       @db.Uuid
+  createdByUserId         String?                       @db.Uuid
+  reviewedByUserId        String?                       @db.Uuid
+  reviewedAt              DateTime?                     @db.Timestamptz(6)
+  approvedByUserId        String?                       @db.Uuid
+  approvedAt              DateTime?                     @db.Timestamptz(6)
+  editedByUserId          String?                       @db.Uuid
+  editedAt                DateTime?                     @db.Timestamptz(6)
+  rejectedByUserId        String?                       @db.Uuid
+  rejectedAt              DateTime?                     @db.Timestamptz(6)
+  rejectionReason         String?
+  completedByUserId       String?                       @db.Uuid
+  completedAt             DateTime?                     @db.Timestamptz(6)
+  completionNote          String?
+  originalRecommendedQty  Int?
+  recommendedQty          Int?
+  editedQty               Int?
+  approvedQty             Int?
+  financialImpactAmount   Decimal?                      @db.Decimal(14, 2)
+  currencyCode            String                        @default("INR") @db.VarChar(3)
+  summary                 String
+  currentCondition        String?
+  recommendedAction       String?
+  ruleVersion             String?
+  dataFreshnessJson       Json?
+  warningsJson            Json?
+  metadataJson            Json?
+  isLatest                Boolean                       @default(true)
+  expiresAt               DateTime?                     @db.Timestamptz(6)
+  calculatedAt            DateTime                      @db.Timestamptz(6)
+  createdAt               DateTime                      @default(now()) @db.Timestamptz(6)
+
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku              SKU?                     @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  warehouse        Warehouse?               @relation("PrimaryWarehouseRecommendations", fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  sourceWarehouse  Warehouse?               @relation("SourceWarehouseRecommendations", fields: [organizationId, sourceWarehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  supplier         Supplier?                @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  purchaseOrder    PurchaseOrder?           @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  stockTransfer    StockTransfer?           @relation("RecommendationStockTransfer", fields: [organizationId, stockTransferId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  assignedToUser   User?                    @relation("AssignedRecommendationsUser", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  createdByUser    User?                    @relation("CreatedRecommendationsUser", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  reviewedByUser   User?                    @relation("ReviewedRecommendationsUser", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  approvedByUser   User?                    @relation("ApprovedRecommendationsUser", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  editedByUser     User?                    @relation("EditedRecommendationsUser", fields: [editedByUserId], references: [id], onDelete: SetNull)
+  rejectedByUser   User?                    @relation("RejectedRecommendationsUser", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
+  completedByUser  User?                    @relation("CompletedRecommendationsUser", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  evidences        RecommendationEvidence[]
+  actions          RecommendationAction[]
+  outcome          RecommendationOutcome?
+
+  @@unique([organizationId, id])
+  @@index([organizationId, priorityBand, calculatedAt])
+  @@index([organizationId, type, skuId])
+  @@index([organizationId, type, isLatest, workflowStatus])
+  @@index([organizationId, issueKey, lifecycleStatus])
+  @@index([organizationId, lifecycleStatus, priorityScore])
+  @@map("recommendations")
+}
+
+model RecommendationEvidence {
+  id                String   @id @default(uuid()) @db.Uuid
+  organizationId    String   @db.Uuid
+  recommendationId  String   @db.Uuid
+  version           Int      @default(1)
+  inputsJson        Json
+  formulaOrRule     String
+  assumptionsJson   Json
+  sourceRecordsJson Json
+  calculatedAt      DateTime @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recommendation Recommendation @relation(fields: [organizationId, recommendationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, recommendationId])
+  @@map("recommendation_evidences")
+}
+
+model RecommendationAction {
+  id               String                     @id @default(uuid()) @db.Uuid
+  organizationId   String                     @db.Uuid
+  recommendationId String                     @db.Uuid
+  actorUserId      String?                    @db.Uuid
+  status           RecommendationActionStatus
+  note             String?
+  actedAt          DateTime                   @default(now()) @db.Timestamptz(6)
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recommendation Recommendation @relation(fields: [organizationId, recommendationId], references: [organizationId, id], onDelete: Cascade)
+  actorUser      User?          @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, recommendationId, actedAt])
+  @@map("recommendation_actions")
+}
+
+model RecommendationOutcome {
+  id                         String                 @id @default(uuid()) @db.Uuid
+  organizationId             String                 @db.Uuid
+  recommendationId           String                 @unique @db.Uuid
+  purchaseOrderId            String?                @db.Uuid
+  stockTransferId            String?                @db.Uuid
+  impactStage                ImpactMeasurementStage @default(ESTIMATED_OPPORTUNITY)
+  suggestedQty               Int?
+  approvedQty                Int?
+  draftQty                   Int?
+  actualExecutedQty          Int?
+  confirmedQty               Int?
+  receivedQty                Int?
+  discrepancyQty             Int?
+  expectedDate               DateTime?              @db.Timestamptz(6)
+  actualDate                 DateTime?              @db.Timestamptz(6)
+  delayDays                  Int?
+  finalExecutionStatus       String                 @default("PROPOSED")
+  baselineAvailableQty       Int?
+  baselineDailyDemand        Decimal?               @db.Decimal(14, 4)
+  baselineStockCoverDays     Decimal?               @db.Decimal(14, 4)
+  baselineUnitCost           Decimal?               @db.Decimal(14, 2)
+  currencyCode               String                 @default("INR") @db.VarChar(3)
+  estimatedOpportunityValue  Decimal?               @db.Decimal(14, 2)
+  realisedImpactValue        Decimal?               @db.Decimal(14, 2)
+  measurementRuleVersion     String                 @default("outcome-v1")
+  measurementExplanation     String
+  verificationWarningsJson   Json?
+  customerNotes              String?
+  customerEvidenceRef        String?
+  measuredAt                 DateTime               @db.Timestamptz(6)
+  createdAt                  DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt                  DateTime               @updatedAt @db.Timestamptz(6)
+
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recommendation Recommendation @relation(fields: [organizationId, recommendationId], references: [organizationId, id], onDelete: Cascade)
+  purchaseOrder  PurchaseOrder? @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  stockTransfer  StockTransfer? @relation(fields: [organizationId, stockTransferId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([organizationId, recommendationId])
+  @@unique([organizationId, id])
+  @@index([organizationId, impactStage])
+  @@index([organizationId, finalExecutionStatus])
+  @@map("recommendation_outcomes")
+}
+
+model InventoryAlert {
+  id                   String       @id @default(uuid()) @db.Uuid
+  organizationId       String       @db.Uuid
+  issueKey             String?
+  alertType            String
+  severity             PriorityBand
+  status               AlertStatus  @default(OPEN)
+  skuId                String?      @db.Uuid
+  warehouseId          String?      @db.Uuid
+  supplierId           String?      @db.Uuid
+  purchaseOrderId      String?      @db.Uuid
+  assignedToUserId     String?      @db.Uuid
+  resolvedByUserId     String?      @db.Uuid
+  resolvedAt           DateTime?    @db.Timestamptz(6)
+  dismissedReason      String?
+  reopenedCount        Int          @default(0)
+  recommendedAction    String?
+  evidenceJson         Json?
+  sourceDataJson       Json?
+  lastEvaluatedAt      DateTime?    @db.Timestamptz(6)
+  message              String
+  acknowledgedByUserId String?      @db.Uuid
+  acknowledgedAt       DateTime?    @db.Timestamptz(6)
+  createdAt            DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime     @updatedAt @db.Timestamptz(6)
+
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku                SKU?                   @relation(fields: [organizationId, skuId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  warehouse          Warehouse?             @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  supplier           Supplier?              @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  purchaseOrder      PurchaseOrder?         @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: NoAction, onUpdate: NoAction)
+  acknowledgedByUser User?                  @relation("AcknowledgedAlertsUser", fields: [acknowledgedByUserId], references: [id], onDelete: SetNull)
+  assignedToUser     User?                  @relation("AssignedAlertsUser", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  resolvedByUser     User?                  @relation("ResolvedAlertsUser", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  alertActions       InventoryAlertAction[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status, severity])
+  @@index([organizationId, issueKey])
+  @@index([organizationId, status, assignedToUserId])
+  @@map("inventory_alerts")
+}
+
+model InventoryAlertAction {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  alertId        String   @db.Uuid
+  actorUserId    String?  @db.Uuid
+  action         String
+  note           String?
+  actedAt        DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  alert        InventoryAlert @relation(fields: [organizationId, alertId], references: [organizationId, id], onDelete: Cascade)
+  actorUser    User?          @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, alertId, actedAt])
+  @@map("inventory_alert_actions")
+}
+
+model AssistantConversation {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  title          String
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     AssistantMessage[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, userId, updatedAt])
+  @@map("assistant_conversations")
+}
+
+model AssistantMessage {
+  id                     String   @id @default(uuid()) @db.Uuid
+  organizationId         String   @db.Uuid
+  conversationId         String   @db.Uuid
+  role                   String
+  content                String
+  intent                 String?
+  toolCallsJson          Json?
+  citationsJson          Json?
+  supportingValuesJson   Json?
+  recommendedAction      String?
+  calculationExplanation String?
+  dataTimestamp          String?
+  assumptionsJson        Json?
+  warningsJson           Json?
+  providerUsed           String?
+  createdAt              DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversation AssistantConversation @relation(fields: [organizationId, conversationId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, conversationId, createdAt])
+  @@map("assistant_messages")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @db.Uuid
+  actorUserId    String?  @db.Uuid
+  action         String
+  entityType     String
+  entityId       String?
+  metadataJson   Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  actorUser    User?         @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// 7. PUBLIC INQUIRIES & DEMO REQUESTS (PRE-TENANT)
+// ============================================================================
+
+model PublicInquiry {
+  id               String              @id @default(uuid()) @db.Uuid
+  type             PublicInquiryType
+  status           PublicInquiryStatus @default(NEW)
+  fullName         String
+  workEmail        String
+  companyName      String
+  phone            String?
+  topic            String?
+  warehouseBand    String?
+  skuBand          String?
+  primaryChallenge String?
+  message          String?
+  sourcePath       String?
+  ipAddress        String?
+  userAgent        String?
+  createdAt        DateTime            @default(now()) @db.Timestamptz(6)
+
+  @@index([type, status, createdAt])
+  @@index([workEmail])
+  @@map("public_inquiries")
+}

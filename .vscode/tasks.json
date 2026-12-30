@@ -1,0 +1,59 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1 · Install dependencies",
+      "type": "shell",
+      "command": "pnpm install",
+      "problemMatcher": []
+    },
+    {
+      "label": "2 · Start Postgres + Redis",
+      "type": "shell",
+      "command": "docker compose up -d",
+      "problemMatcher": []
+    },
+    {
+      "label": "3 · Migrate + seed database",
+      "type": "shell",
+      "command": "pnpm db:generate && pnpm db:migrate:dev && pnpm db:seed",
+      "problemMatcher": []
+    },
+    {
+      "label": "First-time setup (1 → 2 → 3)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "1 · Install dependencies",
+        "2 · Start Postgres + Redis",
+        "3 · Migrate + seed database"
+      ],
+      "problemMatcher": []
+    },
+
+    {
+      "label": "Dev: API + Web",
+      "type": "shell",
+      "command": "pnpm dev",
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "group": "dev" },
+      "problemMatcher": {
+        "pattern": { "regexp": "^$" },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": ".*(Ready in|Nest application successfully started).*"
+        }
+      }
+    },
+    { "label": "Dev: API only", "type": "shell", "command": "pnpm dev:api", "isBackground": true, "problemMatcher": [] },
+    { "label": "Dev: Web only", "type": "shell", "command": "pnpm dev:web", "isBackground": true, "problemMatcher": [] },
+    { "label": "Dev: Worker", "type": "shell", "command": "pnpm dev:worker", "isBackground": true, "problemMatcher": [] },
+
+    { "label": "Typecheck", "type": "shell", "command": "pnpm typecheck", "problemMatcher": ["$tsc"], "group": "build" },
+    { "label": "Lint", "type": "shell", "command": "pnpm lint", "problemMatcher": ["$eslint-stylish"] },
+    { "label": "Test: unit", "type": "shell", "command": "pnpm test", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
+    { "label": "Test: end-to-end", "type": "shell", "command": "pnpm test:e2e", "problemMatcher": [] },
+    { "label": "Build all", "type": "shell", "command": "pnpm build", "problemMatcher": ["$tsc"], "group": { "kind": "build", "isDefault": true } },
+    { "label": "Prisma Studio", "type": "shell", "command": "pnpm --filter @aii/database exec prisma studio", "isBackground": true, "problemMatcher": [] }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "name": "@aii/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./imports": {
+      "types": "./dist/imports/index.d.ts",
+      "import": "./dist/imports/index.js"
+    },
+    "./reconciliation": {
+      "types": "./dist/reconciliation/index.d.ts",
+      "import": "./dist/reconciliation/index.js"
+    },
+    "./calculations": {
+      "types": "./dist/calculations/index.d.ts",
+      "import": "./dist/calculations/index.js"
+    },
+    "./forecasting": {
+      "types": "./dist/forecasting/index.d.ts",
+      "import": "./dist/forecasting/index.js"
+    },
+    "./warehouse-intelligence": {
+      "types": "./dist/warehouse-intelligence/index.d.ts",
+      "import": "./dist/warehouse-intelligence/index.js"
+    },
+    "./purchase-planning": {
+      "types": "./dist/purchase-planning/index.d.ts",
+      "import": "./dist/purchase-planning/index.js"
+    },
+    "./excess-inventory": {
+      "types": "./dist/excess-inventory/index.d.ts",
+      "import": "./dist/excess-inventory/index.js"
+    },
+    "./recommendations": {
+      "types": "./dist/recommendations/index.d.ts",
+      "import": "./dist/recommendations/index.js"
+    },
+    "./stock-matrix": {
+      "types": "./dist/stock-matrix/index.d.ts",
+      "import": "./dist/stock-matrix/index.js"
+    },
+    "./readiness": {
+      "types": "./dist/readiness/index.d.ts",
+      "import": "./dist/readiness/index.js"
+    },
+    "./dashboard": {
+      "types": "./dist/dashboard/index.d.ts",
+      "import": "./dist/dashboard/index.js"
+    },
+    "./outcomes": {
+      "types": "./dist/outcomes/index.d.ts",
+      "import": "./dist/outcomes/index.js"
+    },
+    "./alerts": {
+      "types": "./dist/alerts/index.d.ts",
+      "import": "./dist/alerts/index.js"
+    },
+    "./reports": {
+      "types": "./dist/reports/index.d.ts",
+      "import": "./dist/reports/index.js"
+    },
+    "./seed": {
+      "types": "./dist/seed.d.ts",
+      "import": "./dist/seed.js"
+    }
+  },
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx src/seed.ts",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "prisma generate && tsc --noEmit",
+    "lint": "prisma generate && eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aii/shared": "workspace:*",
+    "@node-rs/argon2": "^2.2.2",
+    "@prisma/adapter-pg": "^7.10.0",
+    "@prisma/client": "^7.10.0",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^16.6.1",
+    "exceljs": "^4.4.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@aii/config": "workspace:*",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "eslint": "^10.16.0",
+    "prisma": "^7.10.0",
+    "tsx": "^4.23.16",
+    "typescript": "^6.0.0",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}
