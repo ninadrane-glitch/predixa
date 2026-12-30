@@ -6,8 +6,21 @@ import {
 import type { Response } from "express";
 import { generateOpaqueToken } from "./crypto.util.js";
 
+// When the web app and the API are served from different sites (e.g. the web
+// on *.vercel.app and the API on *.onrender.com), the browser only returns the
+// auth cookies on cross-site requests if they are SameSite=None, which in turn
+// requires Secure. Opt in with CROSS_SITE_COOKIES=true on the API host.
+function isCrossSiteCookies(): boolean {
+  return process.env.CROSS_SITE_COOKIES === "true";
+}
+
+function cookieSameSite(): "lax" | "none" {
+  return isCrossSiteCookies() ? "none" : "lax";
+}
+
 function isSecureCookieEnvironment(): boolean {
-  return process.env.NODE_ENV === "production";
+  // SameSite=None mandates Secure; production is always Secure regardless.
+  return process.env.NODE_ENV === "production" || isCrossSiteCookies();
 }
 
 export function setAuthCookies(
@@ -21,7 +34,7 @@ export function setAuthCookies(
 
   res.cookie(AUTH_COOKIE_NAMES.ACCESS, accessToken, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: cookieSameSite(),
     secure,
     path: "/",
     maxAge: ACCESS_TOKEN_TTL_SECONDS * 1000,
@@ -29,7 +42,7 @@ export function setAuthCookies(
 
   res.cookie(AUTH_COOKIE_NAMES.REFRESH, refreshToken, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: cookieSameSite(),
     secure,
     path: "/api/v1/auth",
     maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
@@ -37,7 +50,7 @@ export function setAuthCookies(
 
   res.cookie(AUTH_COOKIE_NAMES.CSRF, csrfToken, {
     httpOnly: false,
-    sameSite: "lax",
+    sameSite: cookieSameSite(),
     secure,
     path: "/",
     maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
@@ -50,7 +63,7 @@ export function setCsrfCookie(res: Response, token?: string): string {
   const csrfToken = token || generateOpaqueToken(32);
   res.cookie(AUTH_COOKIE_NAMES.CSRF, csrfToken, {
     httpOnly: false,
-    sameSite: "lax",
+    sameSite: cookieSameSite(),
     secure: isSecureCookieEnvironment(),
     path: "/",
     maxAge: REFRESH_TOKEN_TTL_SECONDS * 1000,
@@ -63,19 +76,19 @@ export function clearAuthCookies(res: Response): void {
 
   res.clearCookie(AUTH_COOKIE_NAMES.ACCESS, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: cookieSameSite(),
     secure,
     path: "/",
   });
   res.clearCookie(AUTH_COOKIE_NAMES.REFRESH, {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: cookieSameSite(),
     secure,
     path: "/api/v1/auth",
   });
   res.clearCookie(AUTH_COOKIE_NAMES.CSRF, {
     httpOnly: false,
-    sameSite: "lax",
+    sameSite: cookieSameSite(),
     secure,
     path: "/",
   });
