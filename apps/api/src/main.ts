@@ -81,7 +81,9 @@ async function bootstrap(): Promise<void> {
     exposedHeaders: ["Content-Disposition"],
   });
 
-  const port = Number(process.env.API_PORT ?? 3001);
+  // Managed hosts (Railway, Render, Fly) inject PORT; honour API_PORT first for
+  // self-hosted/dev, then the platform's PORT, then the local default.
+  const port = Number(process.env.API_PORT ?? process.env.PORT ?? 3001);
   const host = process.env.API_HOST ?? "0.0.0.0";
 
   await app.listen(port, host);
