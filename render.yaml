@@ -1,0 +1,47 @@
+# Render Blueprint — Predixa backend (NestJS API + PostgreSQL), free tier.
+# Docs: https://render.com/docs/blueprint-spec
+# Deploy: Render Dashboard -> New -> Blueprint -> connect ninadrane-glitch/predixa.
+# NOTE: Render's FREE Postgres expires ~30 days after creation. To keep it
+# permanent at $0, swap `databases` here for a Neon free database and set
+# DATABASE_URL from Neon instead (ask and I'll adjust this file).
+
+databases:
+  - name: predixa-db
+    plan: free
+    region: singapore
+    databaseName: predixa
+    user: predixa
+
+services:
+  - type: web
+    name: predixa-api
+    runtime: node
+    plan: free
+    region: singapore
+    # Node version comes from .nvmrc (22). Prisma needs >=22.12, which 22.x satisfies.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @aii/shared build && pnpm --filter @aii/database build && pnpm --filter @aii/api build
+    # Run pending migrations, then start the API. Render injects PORT; main.ts binds it.
+    startCommand: pnpm --filter @aii/database db:migrate:deploy && node apps/api/dist/main.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: predixa-db
+          property: connectionString
+      - key: AUTH_SECRET
+        generateValue: true          # Render generates a strong secret automatically
+      - key: CORS_ORIGIN
+        sync: false                  # set to your exact Vercel URL in the dashboard
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DEFAULT_CURRENCY
+        value: INR
+      - key: DEFAULT_TIMEZONE
+        value: Asia/Kolkata
+      - key: ENABLE_DEMO_SEED
+        value: "false"
+      - key: LLM_PROVIDER
+        value: deterministic
