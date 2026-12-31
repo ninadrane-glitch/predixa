@@ -125,7 +125,7 @@ export async function suggestUnknownColumnMappings(params: {
     const base =
       (process.env.LLM_BASE_URL ?? "").trim().replace(/\/$/, "") ||
       "https://generativelanguage.googleapis.com/v1beta";
-    const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const url = `${base}/models/${encodeURIComponent(model)}:generateContent`;
 
     /**
      * `thinkingBudget: 0` keeps a flash model from spending its whole output
@@ -141,7 +141,11 @@ export async function suggestUnknownColumnMappings(params: {
       try {
         return await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          // Key goes in a header, never the URL: URLs end up in logs.
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
             contents: [{ role: "user", parts: [{ text: userPayload }] }],

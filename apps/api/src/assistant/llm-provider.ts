@@ -158,10 +158,14 @@ export class ConfigurableLlmProvider implements LlmExplanationProvider {
           this.baseUrl?.replace(/\/$/, "") ??
           "https://generativelanguage.googleapis.com/v1beta";
         const res = await fetch(
-          `${endpoint}/models/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`,
+          `${endpoint}/models/${encodeURIComponent(this.model)}:generateContent`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            // Key goes in a header, never the URL: URLs end up in logs.
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": this.apiKey,
+            },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: [{ role: "user", parts: [{ text: userPayload }] }],
