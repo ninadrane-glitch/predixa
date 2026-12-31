@@ -159,7 +159,7 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
     const prod = await agent
       .post("/api/v1/products")
       .set(CSRF_HEADER_NAME, csrf)
-      .send({ name: "Audit Serum", categoryId: cat.body.id })
+      .send({ productCode: "SERUM-AUD", name: "Audit Serum", categoryId: cat.body.id })
       .expect(201);
     const sku1 = await agent
       .post("/api/v1/skus")
@@ -180,7 +180,7 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
     const supList = await agent.get("/api/v1/suppliers?pageSize=20").expect(200);
     const sup1 = supList.body.items[0]!;
     await agent
-      .post(`/api/v1/suppliers/${sup1.id}/skus`)
+      .put(`/api/v1/suppliers/${sup1.id}/skus`)
       .set(CSRF_HEADER_NAME, csrf)
       .send({
         skuId: sku1.body.id,
@@ -190,14 +190,14 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
         orderMultiple: 25,
         isPrimary: true,
       })
-      .expect(201);
+      .expect(200);
 
     // 4 & 5 & 7. Upload invalid + valid CSV reports & verify invalid rows are preserved (never dropped)
     const invWmsCsv = [
       "SKU Code,Warehouse Code,On Hand,Reserved,Damaged",
       "SERUM-AUD-1,BLR-01,250,20,10", // Available = 250 - 20 - 10 = 220
       "SERUM-AUD-1,MUM-01,40,10,0",   // Available = 30
-      "UNKNOWN-SKU,BLR-01,10,0,0",    // Invalid row -> must be logged cleanly
+      "SERUM-AUD-1,DEL-01,-5,0,0",    // Invalid row -> must be logged cleanly
     ].join("\n");
 
     const upWms = await agent
@@ -224,7 +224,7 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
           Reserved: "reservedQty",
           Damaged: "damagedQty",
         },
-        confirmAmbiguous: true,
+        confirmAmbiguousMappings: true,
         processSync: true,
       })
       .expect(201);
@@ -263,7 +263,7 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
           Reserved: "reservedQty",
           Damaged: "damagedQty",
         },
-        confirmAmbiguous: true,
+        confirmAmbiguousMappings: true,
         processSync: true,
       })
       .expect(201);
@@ -278,9 +278,16 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
       .send({
         sourceSystemId: wmsSrc.id,
         datasetType: "INVENTORY_SNAPSHOT",
-        scopeKey: "ALL",
         priority: 10,
         isPrimary: true,
+        reportGranularity: "FULL_SNAPSHOT",
+        quantityFieldMeaning: "STANDARD_BUCKETS",
+        snapshotTimezone: "Asia/Kolkata",
+        dateInterpretation: "EXACT_TIMESTAMP",
+        includesReservedQty: true,
+        includesBlockedQty: true,
+        includesDamagedQty: true,
+        includesInTransitQty: false,
         poolRelationship: "MIRRORED_POOL",
         relatedSourceSystemId: amzSrc.id,
       })
@@ -292,9 +299,16 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
       .send({
         sourceSystemId: amzSrc.id,
         datasetType: "INVENTORY_SNAPSHOT",
-        scopeKey: "ALL",
         priority: 20,
         isPrimary: false,
+        reportGranularity: "FULL_SNAPSHOT",
+        quantityFieldMeaning: "STANDARD_BUCKETS",
+        snapshotTimezone: "Asia/Kolkata",
+        dateInterpretation: "EXACT_TIMESTAMP",
+        includesReservedQty: true,
+        includesBlockedQty: true,
+        includesDamagedQty: true,
+        includesInTransitQty: false,
         poolRelationship: "MIRRORED_POOL",
         relatedSourceSystemId: wmsSrc.id,
       })
@@ -372,14 +386,14 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
     // ROP = 100 + 70 = 170
     // Review period = 7d -> Target stock = (10 + 7) * 10 + 70 = 240
     // Net requirement = max(0, 240 - 30 - 0) = 210
-    // Order multiple = 25 (MOQ 50) -> ceil(210 / 25) * 25 = 9 * 25 = 225
+    // Supplier MOQ and order multiple are applied later, by Purchase Planning
     expect(mumCalc.availableQty).toBe(30);
     expect(mumCalc.forecastDailyDemand).toBeCloseTo(10, 2);
     expect(mumCalc.stockCoverDays).toBeCloseTo(3, 1);
     expect(mumCalc.reorderPointQty).toBeCloseTo(170, 1);
     expect(mumCalc.targetStockQty).toBeCloseTo(240, 1);
     expect(mumCalc.netPurchaseRequirementQty).toBeCloseTo(210, 1);
-    expect(mumCalc.recommendedOrderQty).toBe(225);
+    expect(mumCalc.recommendedOrderQty).toBe(210);
 
     await agent
       .post("/api/v1/forecasting/run")
@@ -413,7 +427,12 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
     const poRecs = await agent
       .get("/api/v1/purchase-planning/recommendations")
       .expect(200);
-    const firstPoRec = poRecs.body.items[0]!;
+    const firstPoRec = poRecs.body.items.find(
+      (r: { warehouseId: string }) => r.warehouseId === whMum.id,
+    )!;
+    // Order multiple = 25 (MOQ 50) -> ceil(210 / 25) * 25 = 9 * 25 = 225
+    expect(firstPoRec.baseNetRequirementQty).toBe(210);
+    expect(firstPoRec.recommendedQty).toBe(225);
     const poDraft = await agent
       .post(`/api/v1/purchase-planning/recommendations/${firstPoRec.id}/create-po-draft`)
       .set(CSRF_HEADER_NAME, csrf)
@@ -482,10 +501,10 @@ describe("Stage 17 Full 19-Step End-to-End Business, Math & Security Audit (inte
     createdOrgIds.push(vMe.body.user.activeOrganization.organizationId as string);
     const vCsrfRes = await viewerAgent.get("/api/v1/auth/csrf").expect(200);
     await viewerAgent
-      .post("/api/v1/organizations/accept-invitation")
+      .post("/api/v1/organizations/invitations/accept")
       .set(CSRF_HEADER_NAME, vCsrfRes.body.csrfToken)
-      .send({ token: inv.body.token })
-      .expect(201);
+      .send({ token: inv.body.devPreviewToken })
+      .expect(200);
 
     // VIEWER cannot execute mutations (must get 403)
     await viewerAgent

@@ -1,4 +1,5 @@
 import { createPrismaClient } from "@aii/database";
+import { recoverStaleWorkflows } from "@aii/database/agents";
 import { config as loadEnv } from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,7 @@ async function bootstrap(): Promise<void> {
   const prisma = createPrismaClient();
   try {
     const recovered = await recoverStaleProcessingJobs(prisma);
+    await recoverStaleWorkflows({ prisma });
     if (recovered.recoveredImports > 0 || recovered.recoveredCalcs > 0) {
       console.log(
         `[worker] Recovered stale jobs on startup: ${String(recovered.recoveredImports)} import(s), ${String(recovered.recoveredCalcs)} calc run(s).`,

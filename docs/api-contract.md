@@ -67,7 +67,7 @@
 - `GET/POST /api/v1/reconciliation/warehouse-aliases`, `PATCH /api/v1/reconciliation/warehouse-aliases/:id` — External warehouse code/name mapping preserving original source labels.
 - `GET /api/v1/reconciliation/source-rules`, `PUT /api/v1/reconciliation/source-rules`, `DELETE /api/v1/reconciliation/source-rules/:id` — Configurable Source Ownership & Pool rules (warehouse scope, precedence priority, `FULL_SNAPSHOT` vs `MOVEMENT_DELTA`, `QuantityFieldMeaning`, `snapshotTimezone` + `DateInterpretation`, bucket inclusion flags, and `OVERLAPPING_POOL` / `SEPARATE_POOL` / `MIRRORED_POOL` relationships).
 - `POST /api/v1/reconciliation/run` — Executes deterministic reconciliation across latest snapshots and movements, persisting `ReconciliationRun`, `ReconciledInventoryPosition`, and `ReconciliationConflict`.
-- `POST /api/v1/reconciliation/reprocess-import/:importJobId` — Idempotently reprocesses archived `RawImportRecord` uploads using newly confirmed aliases without modifying raw records or double-counting snapshots.
+- `POST /api/v1/reconciliation/reprocess-import/:importJobId` — Retries only the rejected rows of an import after aliases are confirmed. Rows already loaded, and anything a newer file changed, are left alone; raw records are untouched. Then runs the agents, as an upload does.
 - `GET /api/v1/reconciliation/positions` — Returns authoritative inventory positions with full `ruleExplanation` and `provenanceJson`.
 - `GET /api/v1/reconciliation/conflicts` & `POST /api/v1/reconciliation/conflicts/:id/resolve` — Lists side-by-side conflicting source snapshots and records audited `SELECT_SOURCE`, `MANUAL_OVERRIDE`, or `DISMISS` decisions.
 - `GET /api/v1/reconciliation/raw-records` — Inspects preserved immutable `RawImportRecord` rows.
@@ -134,6 +134,16 @@
 - `POST /api/v1/alerts/sync` (`MANAGER`+), `GET /api/v1/alerts`, `GET /api/v1/alerts/summary`, `GET /api/v1/alerts/:id`, `POST .../:id/assign`, `POST .../:id/acknowledge` (`ANALYST`+), `POST .../:id/resolve`, `POST .../:id/dismiss` — Evaluates all 10 alert conditions with `(organizationId, issueKey)` deduplication, material-change updates, auto-reopen on recurrence, action history, and explicit in-app-only guard (external email/SMS/WhatsApp disabled).
 - `GET /api/v1/reports/definitions`, `GET /api/v1/reports/:reportType/preview`, `GET /api/v1/reports/:reportType/export?format=csv|xlsx` — All 11 operational reports with server-side filters, currency/timezone/data-date metadata, and exact preview-to-export parity.
 - `GET /api/v1/reports/monitoring` — Pipeline freshness (last inventory import, sales date, snapshot, failed imports, stale dataset age, unmapped aliases, open conflicts) plus BullMQ queue probe.
+
+### Phase 1 — Agents & AI Operations Centre (`/app/ai-operations`)
+- `GET /api/v1/agents` — Every agent with its status, last run, duration, records processed, findings, new recommendations, pending approvals and last error, plus the active workflow and schedule.
+- `GET /api/v1/agents/runs` & `GET /api/v1/agents/runs/:id` — Paginated workflow history, and one workflow with its agent runs.
+- `POST /api/v1/agents/workflows` — Runs all agents. `202` when started, `409` while another run is active. `OWNER`/`ADMIN`/`MANAGER`.
+- `POST /api/v1/agents/runs/:id/retry` — `:id` is a failed agent run. Retries it, the agents that depend on it, and any that were skipped in that run. `OWNER`/`ADMIN`/`MANAGER`.
+- `PATCH /api/v1/agents/:key/settings` — `isEnabled` (not for Data Intelligence or Demand Forecasting) and `dailyHour` (Data Intelligence only). `OWNER`/`ADMIN`.
+- `POST /api/v1/agents/schedules/run-due` — For an external scheduler, not a browser. Needs the `x-cron-secret` header to equal `AGENT_CRON_SECRET`; returns `404` when that is unset, under 24 characters, or wrong.
+
+Every import that commits stock, sales, orders, receipts, transfers or costs starts a workflow by itself. The same event starts only one.
 
 ## 3. Future Extensions (Post-MVP Integrations & External Messaging)
 - Read-only external marketplace/ERP connectors (Shopify, Amazon IN, Unicommerce, Zoho/Tally) and opt-in email/SMS/WhatsApp alert delivery adapters once tenant credentials and consent workflows are added.

@@ -30,17 +30,17 @@ const AMAZON_DATA_HEADERS = [
 ];
 
 const AMAZON_DATA_ROW = [
-  "406-8198935-6737940",
+  "400-0000001-0000001",
   "2026-07-01",
   "17-08-2026 17:51",
   "Shipped",
   "AMAZON",
-  "Neha Enterprise",
+  "Example Traders",
   "DIAPER",
   "Product",
-  "HPCA38042",
-  "HPCA44892",
-  "Medisuperdry Small Pack of 1",
+  "SKU-10001",
+  "SKU-10002",
+  "ComfyPad Small Pack of 1",
   "Vijayawada",
   "TELANGANA",
   "507002",

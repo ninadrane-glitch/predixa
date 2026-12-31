@@ -95,6 +95,7 @@ export async function reprocessImportJobWithAliases(params: {
     prisma,
     organizationId,
     importJobId,
+    retryRejectedRows: true,
   });
 
   if (triggeredByUserId) {

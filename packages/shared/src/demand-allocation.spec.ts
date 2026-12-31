@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocateDemandByStockShare } from "./demand-allocation.js";
+import { allocateDemandByStockShare, unattributedDemandShare } from "./demand-allocation.js";
 
 describe("allocateDemandByStockShare", () => {
   it("splits demand in proportion to stock held", () => {
@@ -82,5 +82,29 @@ describe("allocateDemandByStockShare", () => {
     ]);
     expect(r.explanation).toContain("do not say which warehouse");
     expect(r.explanation).toContain("100 units");
+  });
+});
+
+describe("unattributedDemandShare", () => {
+  const day = (date: string, grossUnits: number) => ({ date, grossUnits });
+  const all = [day("2026-12-01", 10), day("2026-12-02", 10)];
+
+  it("is 1 when no sale names a warehouse", () => {
+    expect(unattributedDemandShare(all, all, "2026-12-01", "2026-12-02")).toBe(1);
+  });
+
+  it("is 0 when every sale names one, so nothing is counted twice", () => {
+    expect(unattributedDemandShare(all, [], "2026-12-01", "2026-12-02")).toBe(0);
+  });
+
+  it("covers only the part without a warehouse", () => {
+    const without = [day("2026-12-02", 5)];
+    expect(unattributedDemandShare(all, without, "2026-12-01", "2026-12-02")).toBe(0.25);
+  });
+
+  it("looks only at the forecast window, and is 0 with no sales in it", () => {
+    const without = [day("2026-12-01", 10)];
+    expect(unattributedDemandShare(all, without, "2026-12-02", "2026-12-02")).toBe(0);
+    expect(unattributedDemandShare(all, all, "2027-01-01", "2027-01-31")).toBe(0);
   });
 });

@@ -245,8 +245,8 @@ export default function ForecastingPage() {
         header: "Scope",
         cell: (info) => {
           const row = info.row.original;
-          // Show the warehouse the operator knows ("Bhiwandi_MSK"), not the
-          // internal code ("PRMRETAIL_MSK_BI"), matching the Stock Matrix.
+          // Show the warehouse the operator knows ("Mumbai West FC"), not the
+          // internal code ("BOM-02"), matching the Stock Matrix.
           // The code stays available on hover for reconciling with a source
           // system.
           return row.warehouseName ?? row.warehouseCode ? (

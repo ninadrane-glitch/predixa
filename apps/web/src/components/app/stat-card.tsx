@@ -148,7 +148,7 @@ export function StatCard({
       </p>
 
       {caption && (
-        <p className="mt-auto pt-2.5 text-[11px] leading-[1.45] text-(--foreground-muted)">
+        <p className="mt-auto pt-2.5 text-[11px] leading-[1.45] text-(--foreground-muted) wrap-anywhere">
           {caption}
         </p>
       )}

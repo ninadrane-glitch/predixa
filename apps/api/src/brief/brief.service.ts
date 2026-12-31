@@ -475,7 +475,6 @@ export class BriefService {
 
     const dash = await this.warehouseIntelligenceService.getDashboard(authContext);
     const cards = dash.warehouses;
-    const currencyCode = "INR";
 
     const totalCritical = cards.reduce((sum, c) => sum + c.criticalSkuCount, 0);
     const totalExcess = cards.reduce((sum, c) => sum + c.excessSkuCount, 0);

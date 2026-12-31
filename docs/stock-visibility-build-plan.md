@@ -8,7 +8,7 @@
 
 ## 1. Verified current state
 
-Measured directly against the `picksi` organization database on 2026-12-22. These are facts, not assumptions.
+Measured directly against the pilot organization's database on 2026-12-22. These are facts, not assumptions.
 
 | Observation | Value |
 | --- | --- |
@@ -30,25 +30,15 @@ Measured directly against the `picksi` organization database on 2026-12-22. Thes
 | Symptom | Cause |
 | --- | --- |
 | "Uploaded today's stock, still not viewing" | Import and reconciliation succeeded; **no calculation run is triggered on import completion**, so every downstream page reads 21 Dec results |
-| Warehouse totals wrong (Bangalore 1,025 vs 3,019) | 58 positions sit in `CONFLICT_UNRESOLVED` with `availableQty = null` because `FILE_UPLOAD` and `UNICOMMERCE` both report the same SKU/warehouse and **no ownership rule exists**. The engine correctly refuses to guess; the UI never says so |
+| Warehouse totals wrong (about a third of the real figure) | 58 positions sit in `CONFLICT_UNRESOLVED` with `availableQty = null` because `FILE_UPLOAD` and `UNICOMMERCE` both report the same SKU/warehouse and **no ownership rule exists**. The engine correctly refuses to guess; the UI never says so |
 | Inventory Health = 262 `UNAVAILABLE` | No demand rate, because there is almost no sales history |
 | No sales history | The sales file was typed as `INVENTORY_SNAPSHOT`. The upload form defaults to that and the dataset dropdown is easy to miss |
 | Cannot produce the 11-row product sheet | SKU→product grouping does not exist; `products` is empty |
-| Warehouse shows `PRMRETAIL_MSK_BI` | UI renders `warehouse.code` instead of `warehouse.name` (`Bhiwandi_MSK`) |
+| Warehouse shows an internal code | UI renders `warehouse.code` instead of `warehouse.name` (the name the operator knows) |
 
 ### Evidence the uploaded data is correct
 
-The raw snapshot matches the business spreadsheet almost exactly. The loss happens downstream, in reconciliation.
-
-| Warehouse | Business sheet | Raw snapshot | Reconciled |
-| --- | --- | --- | --- |
-| Bangalore_MSK | 3,019 | **3,019** | 1,025 |
-| Bhiwandi_MSK | 2,365 | 2,355 | 601 |
-| Chennai_PRM | 385 | 365 | 3 |
-| GURGAON_MSK | 1,336 | 1,323 | 616 |
-| Hyderabad_PRM | 459 | 422 | 4 |
-| Kheda_PRM | 655 | **655** | 658 |
-| Kolkata (Holisol + MSK) | 348 | **348** | 212 |
+The raw snapshot matches the business spreadsheet almost exactly. The loss happens downstream, in reconciliation. (Per-warehouse figures removed: customer data.)
 
 ---
 
@@ -97,7 +87,7 @@ Ordered so each step is independently shippable and verifiable. Steps 1–3 rest
 
 **Decision required:** confirm `FILE_UPLOAD` outranks `UNICOMMERCE`. The business sheet matches the file upload exactly, which is strong evidence, but this changes reported stock so it must be the owner's call, set as configuration rather than hard-coded.
 
-**Acceptance:** after setting priority and re-running reconciliation, Bangalore_MSK reads **3,019**, Kolkata **348**, and `CONFLICT_UNRESOLVED` drops to 0.
+**Acceptance:** after setting priority and re-running reconciliation, every warehouse total matches the business sheet, and `CONFLICT_UNRESOLVED` drops to 0.
 
 ---
 
@@ -111,7 +101,7 @@ Ordered so each step is independently shippable and verifiable. Steps 1–3 rest
 - **Products page**: a review screen listing proposed groupings with their SKU codes, requiring user confirmation before linking. Unmatched SKUs stay ungrouped and visible.
 - Importer sets `productId` on newly created SKUs going forward.
 
-**Acceptance:** 11 `Product` rows; all 37 SKUs linked; `Medisorb XXL Pack of 1` shows its 5 codes; the user can split or re-assign a grouping.
+**Acceptance:** 11 `Product` rows; all 37 SKUs linked; a product listed under 5 codes shows all 5; the user can split or re-assign a grouping.
 
 ---
 
@@ -120,11 +110,11 @@ Ordered so each step is independently shippable and verifiable. Steps 1–3 rest
 The view that mirrors the existing spreadsheet.
 
 ```
-Product                  Bangalore_MSK  Bhiwandi_MSK  Chennai_PRM  …  Total
-Medisorb Small                     318            37            0  …    545
-Medisorb Medium                    212           217            7  …    472
+Product              Warehouse A  Warehouse B  Warehouse C  …  Total
+Product 1                    100           20            0  …    120
+Product 2                     60           50            5  …    115
 …
-TOTAL                            3,019         2,365          385  …  8,567
+TOTAL                        160           70            5  …    235
 ```
 
 **Changes**
@@ -138,7 +128,7 @@ TOTAL                            3,019         2,365          385  …  8,567
 - Controls: quantity-bucket selector, warehouse group filter (**Own & 3PL** / **Amazon FC** / All), snapshot date selector, CSV export.
 - Nav: new **Stock Matrix** entry under the Inventory section.
 
-**Acceptance:** with step 2 applied, the matrix reproduces the business spreadsheet: Bangalore 3,019, Kheda 655, Kolkata 348, and a grand total matching the snapshot. Readable at 1440 / 1024 / 768 / 390 with no horizontal overflow of the page frame (the table itself scrolls within its own container).
+**Acceptance:** with step 2 applied, the matrix reproduces the business spreadsheet: every warehouse total, and a grand total matching the snapshot. Readable at 1440 / 1024 / 768 / 390 with no horizontal overflow of the page frame (the table itself scrolls within its own container).
 
 ---
 
@@ -215,7 +205,7 @@ New tests required:
 
 1. **Source priority** — confirm `FILE_UPLOAD` outranks `UNICOMMERCE`. Blocks step 2.
 2. **Matrix default bucket** — `available` (sellable now) is proposed, matching the business sheet. Confirm it is not `onHand`.
-3. **Warehouse grouping** — should Kolkata_Holisol and kolkata_MSK roll up into one "Kolkata" column, as the business sheet does? That needs a warehouse-group concept, otherwise they stay as two columns.
+3. **Warehouse grouping** — should two sites in the same city roll up into one city column, as the business sheet does? That needs a warehouse-group concept, otherwise they stay as two columns.
 4. **Step order** — steps 1–3 restore correctness before 4–6 present it. Building the matrix first would show the same wrong numbers in a nicer grid.
 
 ---
@@ -240,13 +230,13 @@ Steps 1–4 deliver the spreadsheet view with trustworthy numbers. Step 5 is wha
 | Step | State | Evidence |
 | --- | --- | --- |
 | 1. Recalculate automatically after an import | **Done** | `refreshDerivedDataAfterImport` runs after both inline import paths and in the worker. |
-| 2. Resolve source conflicts, make them visible | **Done** | `POST /reconciliation/source-rules/auto-prioritize` + "Fix automatically" button. Applied to `picksi`: `CONFLICT_UNRESOLVED` 58 -> 0. |
+| 2. Resolve source conflicts, make them visible | **Done** | `POST /reconciliation/source-rules/auto-prioritize` + "Fix automatically" button. Applied to the pilot organization: `CONFLICT_UNRESOLVED` 58 -> 0. |
 | 3. Group SKU codes into products | **Done at query time** | `groupSkusIntoProducts`, 12 unit tests. Writing real `Product` rows and linking `SKU.productId` is still open. |
 | 4. Stock by Product x Warehouse matrix | **Done** | `/app/stock-matrix`, verified rendering in Chrome. |
 | 5. Sales Data upload tab | **Done** | Four tabs on `/app/data-imports`; `?tab=sales` deep link; coverage panel; file-shape guard. |
 | 6. Dashboard rebuilt around decisions | **Done** | `DataReadinessPanel` at the top of `/app/dashboard`; Inventory Health explains itself when every bucket is `UNAVAILABLE`. |
 
-### Source priority chosen for `picksi`
+### Source priority chosen for the pilot organization
 
 Ranked by most recent stock report, which produced:
 
@@ -262,17 +252,9 @@ After setting priority and re-reconciling, `available` and `onHand` agree to
 within 4 units org-wide (only 4 units are `blocked`), and `CONFLICT_UNRESOLVED`
 is 0.
 
-| Warehouse | Predixa | Sheet | Delta |
-| --- | --- | --- | --- |
-| Bangalore_MSK | 3,019 | 3,019 | **0** |
-| Kheda_PRM | 658 | 655 | +3 |
-| Kolkata (both sites) | 357 | 348 | +9 |
-| Bhiwandi_MSK | 2,355 | 2,365 | -10 |
-| GURGAON_MSK | 1,325 | 1,336 | -11 |
-| Chennai_PRM | 368 | 385 | -17 |
-| Hyderabad_PRM | 422 | 459 | -37 |
+Per-warehouse deltas ranged from 0 to 37 units. (Figures removed: customer data.)
 
-The grand total is higher than the sheet (10,615 vs 8,567) because the uploaded
+The grand total is higher than the sheet because the uploaded
 data carries 27 Amazon fulfilment centres the sheet does not list. The residual
 per-warehouse deltas are differences in the source rows themselves, not in the
 calculation: the matrix sums exactly what was uploaded.
@@ -282,7 +264,7 @@ calculation: the matrix sums exactly what was uploaded.
 - Writing real `Product` rows and setting `SKU.productId` during import
   (grouping currently happens per query, by exact normalised name).
 - A Settings screen for reordering source priority by hand.
-- Whether `Kolkata_Holisol` and `kolkata_MSK` should roll up into one "Kolkata"
+- Whether two sites in the same city should roll up into one city
   column as the business sheet does. They are two columns today.
 - Seven pre-existing API integration suites fail for unrelated behavioural
   reasons; they were failing before this work and are tracked separately.

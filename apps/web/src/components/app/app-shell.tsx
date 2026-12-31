@@ -27,6 +27,7 @@ import {
   TrendingUp,
   Users,
   Warehouse,
+  Workflow,
   X,
 } from "lucide-react";
 import type { OrgRole } from "@aii/shared";
@@ -60,6 +61,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { href: "/app/dashboard", label: "Dashboard", icon: LayoutDashboard, section: "Overview" },
   { href: "/app/assistant", label: "AI Assistant", icon: Bot, section: "Overview" },
+  { href: "/app/ai-operations", label: "AI Operations", icon: Workflow, section: "Overview" },
 
   { href: "/app/alerts", label: "Alerts", icon: AlertTriangle, section: "What to do" },
   { href: "/app/recommendations", label: "Recommendations", icon: Lightbulb, section: "What to do" },
@@ -293,21 +295,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                         : "text-(--foreground-muted)",
                     )}
                   >
-                    {part.replace(/-/g, " ")}
+                    {part.replace(/-/g, " ").replace(/^ai\b/, "AI")}
                   </span>
                 </span>
               ))}
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 max-[359px]:gap-2">
             {/* Organization switcher */}
             <Menu
               label="Switch organization"
               panelClassName="w-72"
               triggerClassName={cn(
                 HEADER_CONTROL,
-                "max-w-36.25 px-2.5 py-1.5 sm:max-w-50 sm:px-3",
+                "max-w-36.25 px-2.5 py-1.5 max-[359px]:max-w-31 sm:max-w-50 sm:px-3",
               )}
               trigger={
                 <>

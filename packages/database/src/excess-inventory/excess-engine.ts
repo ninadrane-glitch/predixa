@@ -390,11 +390,17 @@ export async function runExcessInventoryAnalysis(params: {
               recentEntries.reduce((a, e) => a + e.netUnits, 0) / 14,
             )
           : null;
+      // Averaged over the days the history actually covers. Dividing by the
+      // whole window would count the days before the first record as zero
+      // sales, which hides a real decline when history is short.
+      const firstPriorDay = priorEntries[0]?.date;
+      const priorDaysCovered = firstPriorDay
+        ? Math.round((Date.parse(splitDateStr) - Date.parse(firstPriorDay)) / 86_400_000)
+        : 0;
       const priorDailyDemand =
         priorEntries.length >= 7
           ? round4(
-              priorEntries.reduce((a, e) => a + e.netUnits, 0) /
-                Math.max(1, org.slowMovingWindowDays - 14),
+              priorEntries.reduce((a, e) => a + e.netUnits, 0) / priorDaysCovered,
             )
           : null;
 

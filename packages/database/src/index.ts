@@ -13,5 +13,10 @@ export function createPrismaClient(connectionString?: string): PrismaClient {
   }
 
   const adapter = new PrismaPg({ connectionString: url });
-  return new PrismaClient({ adapter });
+  return new PrismaClient({
+    adapter,
+    // Prisma's default of 5s is shorter than one engine run over a few thousand
+    // positions, which writes every row inside a single transaction.
+    transactionOptions: { maxWait: 15_000, timeout: 120_000 },
+  });
 }

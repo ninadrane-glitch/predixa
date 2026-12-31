@@ -28,12 +28,12 @@ const UNICOMMERCE_HEADERS = [
 
 const UNICOMMERCE_ROWS = [
   {
-    "Order Code": "#NEH1014",
+    "Order Code": "#ORD1001",
     "Order Date": "2026-07-28",
     "Order Status": "COMPLETE",
     Marketplace: "D2C",
-    "Listing Parent Sku": "HPCA44588",
-    "Listing Child Sku": "HPCA44588",
+    "Listing Parent Sku": "SKU-10001",
+    "Listing Child Sku": "SKU-10001",
     "Shipping City": "Chennai Region",
     Qty: "1",
     Mrp: "1530",
@@ -89,7 +89,7 @@ describe("Unicommerce sales export mapping", () => {
   it("still maps a parent SKU when it is the only SKU column", () => {
     const only = mapOf(
       ["Order Code", "Order Date", "Listing Parent Sku", "Qty"],
-      [{ "Listing Parent Sku": "HPCA44588" }],
+      [{ "Listing Parent Sku": "SKU-10001" }],
     );
     expect(only.get("Listing Parent Sku")?.targetField).toBe("skuCode");
   });

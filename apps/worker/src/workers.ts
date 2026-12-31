@@ -125,18 +125,20 @@ export function createWorkers(existingPrisma?: PrismaClient): Worker[] {
         importJobId,
       });
 
-      // Re-derive positions and calculations so the upload is visible straight away.
+      // Run the agents over the new rows so the upload shows up on every page.
       // Non-fatal: the rows are already committed, so a refresh failure must not fail
       // the import and send it to the dead-letter queue for a retry that would duplicate work.
       const refresh = await refreshDerivedDataAfterImport({
         prisma,
         organizationId,
         importJobId,
+        log: (message) => {
+          console.error(`[worker] ${message}`);
+        },
       }).catch((error: unknown) => ({
         triggered: false,
         skippedReason: null,
-        reconciliationRunId: null,
-        calculationRunId: null,
+        workflowRunId: null,
         errors: [error instanceof Error ? error.message : String(error)],
       }));
 
@@ -146,7 +148,7 @@ export function createWorkers(existingPrisma?: PrismaClient): Worker[] {
         validRows: result.validRows,
         errorRows: result.errorRows,
         refreshTriggered: refresh.triggered,
-        calculationRunId: refresh.calculationRunId,
+        workflowRunId: refresh.workflowRunId,
         refreshErrors: refresh.errors,
       };
     },

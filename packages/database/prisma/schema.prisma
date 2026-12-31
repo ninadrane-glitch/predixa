@@ -355,6 +355,9 @@ model Organization {
   assistantMessages       AssistantMessage[]
   transferLanes           WarehouseTransferLane[]
   excessSnapshots         ExcessInventorySnapshot[]
+  workflowRuns            WorkflowRun[]
+  agentRuns               AgentRun[]
+  agentSettings           AgentSetting[]
   auditLogs               AuditLog[]
 
   @@map("organizations")
@@ -403,6 +406,7 @@ model User {
   raisedPurchaseOrders        PurchaseOrder[]             @relation("RaisedPurchaseOrdersUser")
   recordedPoReceipts          PurchaseOrderReceipt[]      @relation("PoReceiptRecordedByUser")
   assistantConversations      AssistantConversation[]
+  triggeredWorkflowRuns WorkflowRun[] @relation("TriggeredWorkflowRunUser")
 
   @@map("users")
 }
@@ -2023,6 +2027,98 @@ model AssistantMessage {
   @@unique([organizationId, id])
   @@index([organizationId, conversationId, createdAt])
   @@map("assistant_messages")
+}
+
+enum WorkflowRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+  SUPERSEDED
+}
+
+enum AgentRunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+/// One pass of the agents over an organization's data.
+model WorkflowRun {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @db.Uuid
+  trigger           String
+  /// Identifies the event. The same event can never start a second run.
+  idempotencyKey    String
+  /// "ACTIVE" while running and null otherwise. Nulls never collide in a unique
+  /// index, so the database itself allows one running workflow per organization.
+  activeSlot        String?
+  status            WorkflowRunStatus @default(QUEUED)
+  /// The agents to run. A retry covers only the failed agent and its dependants.
+  agentKeysJson     Json
+  sourceLabel       String?
+  triggeredByUserId String?           @db.Uuid
+  heartbeatAt       DateTime?         @db.Timestamptz(6)
+  startedAt         DateTime?         @db.Timestamptz(6)
+  completedAt       DateTime?         @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(6)
+
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  triggeredByUser User?        @relation("TriggeredWorkflowRunUser", fields: [triggeredByUserId], references: [id], onDelete: SetNull)
+  agentRuns       AgentRun[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, activeSlot])
+  @@index([organizationId, createdAt])
+  @@index([status, heartbeatAt])
+  @@map("workflow_runs")
+}
+
+model AgentRun {
+  id                   String         @id @default(uuid()) @db.Uuid
+  organizationId       String         @db.Uuid
+  workflowRunId        String         @db.Uuid
+  agentKey             String
+  position             Int
+  status               AgentRunStatus @default(QUEUED)
+  attempt              Int            @default(0)
+  startedAt            DateTime?      @db.Timestamptz(6)
+  completedAt          DateTime?      @db.Timestamptz(6)
+  durationMs           Int?
+  recordsProcessed     Int?
+  recommendationsCount Int?
+  findingsJson         Json?
+  errorMessage         String?
+  skipReason           String?
+  createdAt            DateTime       @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflowRun  WorkflowRun  @relation(fields: [organizationId, workflowRunId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, workflowRunId, agentKey])
+  @@index([organizationId, agentKey, createdAt])
+  @@map("agent_runs")
+}
+
+model AgentSetting {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  agentKey       String
+  isEnabled      Boolean  @default(true)
+  scheduleJson   Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, agentKey])
+  @@map("agent_settings")
 }
 
 model AuditLog {

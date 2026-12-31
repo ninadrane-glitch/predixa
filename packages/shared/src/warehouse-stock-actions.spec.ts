@@ -30,7 +30,7 @@ function pos(skuId: string, warehouseId: string, qty: number | null): StockPosit
 
 describe("buildWarehouseStockActions", () => {
   it("names the warehouse that sells but holds nothing, and where the stock actually is", () => {
-    // Medisorb XXL in the real data: sells 12.4/day at Bhiwandi, 1 unit each elsewhere.
+    // Sells 12.4/day at one warehouse while single units sit in three others.
     const [row] = buildWarehouseStockActions(
       [fc("xxl", null, 12.4), fc("xxl", "bhiwandi", 12.4)],
       [pos("xxl", "gurgaon", 1), pos("xxl", "gurgaon-b2b", 1), pos("xxl", "kheda", 1)],

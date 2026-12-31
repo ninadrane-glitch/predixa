@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { JwtTenantGuard } from "./auth/auth.guard.js";
+import { AgentsModule } from "./agents/agents.module.js";
 import { AlertsModule } from "./alerts/alerts.module.js";
 import { AssistantModule } from "./assistant/assistant.module.js";
 import { AuthModule } from "./auth/auth.module.js";
@@ -59,6 +60,7 @@ import { WarehousesModule } from "./warehouses/warehouses.module.js";
     AssistantModule,
     BriefModule,
     AlertsModule,
+    AgentsModule,
     ReportsModule,
     PublicInquiriesModule,
     HealthModule,

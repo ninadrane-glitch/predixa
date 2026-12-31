@@ -159,9 +159,10 @@ describe("Data Imports workflow, idempotency, source isolation, and tenant isola
 
     const jobId = uploadRes.body.importJob.id as string;
     expect(uploadRes.body.sheets).toEqual(["Summary", "StockSheet"]);
-    expect(uploadRes.body.selectedSheet).toBe("Summary");
+    // The sheet holding the data is picked, not simply the first one
+    expect(uploadRes.body.selectedSheet).toBe("StockSheet");
 
-    // 3. Switch worksheet to StockSheet -> detects ambiguous "Qty" header
+    // 3. Analyze StockSheet -> detects ambiguous "Qty" header
     const analyzeRes = await agentA
       .post(`/api/v1/imports/${jobId}/analyze`)
       .set("x-csrf-token", csrfA)
@@ -237,8 +238,9 @@ describe("Data Imports workflow, idempotency, source isolation, and tenant isola
       .expect(201);
 
     expect(confirmRes.body.status).toBe("COMPLETED_WITH_ERRORS");
-    expect(confirmRes.body.validRows).toBe(1);
-    expect(confirmRes.body.errorRows).toBe(2);
+    // The unknown SKU is created from the stock file, so only the negative quantity is rejected
+    expect(confirmRes.body.validRows).toBe(2);
+    expect(confirmRes.body.errorRows).toBe(1);
     expect(confirmRes.body.warningRows).toBe(1);
     expect(confirmRes.body.createdSnapshotsCount).toBe(1);
 
@@ -246,8 +248,12 @@ describe("Data Imports workflow, idempotency, source isolation, and tenant isola
     const csvDownload = await agentA
       .get(`/api/v1/imports/${jobId}/failed-rows.csv`)
       .expect(200);
-    expect(csvDownload.text).toContain("UNKNOWN-SKU-999");
-    expect(csvDownload.text).toContain("UNKNOWN_SKU");
+    expect(csvDownload.text).toContain("MUM-01");
+    expect(csvDownload.text).toContain("INVALID_NUMBER");
+    const createdSku = await prisma.sKU.findFirst({
+      where: { organizationId: orgAId, skuCode: "UNKNOWN-SKU-999" },
+    });
+    expect(createdSku?.sourceRef).toBe("auto:amazon-stock.xlsx");
 
     // 7. Repeat-upload idempotency: re-uploading exact same Amazon snapshot must NOT duplicate snapshot
     const reuploadRes = await agentA
@@ -347,7 +353,7 @@ describe("Data Imports workflow, idempotency, source isolation, and tenant isola
     expect(salesConf.body.validRows).toBe(1);
     expect(salesConf.body.errorRows).toBe(1);
 
-    // Repeat sales CSV -> rejected as DUPLICATE_SALES_ROW instead of doubling volume
+    // Repeat sales CSV -> the newer file replaces the earlier row instead of doubling volume
     const salesRepeatUp = await agentA
       .post("/api/v1/imports/upload")
       .set("x-csrf-token", csrfA)
@@ -369,8 +375,8 @@ describe("Data Imports workflow, idempotency, source isolation, and tenant isola
         processSync: true,
       })
       .expect(201);
-    expect(salesRepeatConf.body.validRows).toBe(0);
-    expect(salesRepeatConf.body.duplicateRows).toBe(1);
+    expect(salesRepeatConf.body.validRows).toBe(1);
+    expect(await prisma.salesDaily.count({ where: { organizationId: orgAId } })).toBe(1);
 
     // 10. Tenant isolation & RBAC checks
     const orgBList = await agentB.get("/api/v1/imports").expect(200);

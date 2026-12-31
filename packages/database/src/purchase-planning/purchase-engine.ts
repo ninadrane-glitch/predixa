@@ -2,6 +2,7 @@ import {
   buildPurchaseProvenance,
   calculateAvailableStock,
   calculateEligibleInbound,
+  classifyExistingProposal,
   evaluateSupplierPurchaseOption,
   selectPreferredSupplierCandidate,
   type SupplierComparisonCandidate,
@@ -517,18 +518,60 @@ export async function runPurchasePlanningAnalysis(params: {
     }
   }
 
+  let keptDecisionCount = 0;
+
   await prisma.$transaction(async (tx) => {
+    // Read inside the transaction so an approval made while the figures were
+    // being worked out is respected.
+    const existing = await tx.recommendation.findMany({
+      where: { organizationId, type: "PURCHASE_ORDER", isLatest: true },
+      select: {
+        id: true,
+        skuId: true,
+        warehouseId: true,
+        workflowStatus: true,
+        lifecycleStatus: true,
+        assignedToUserId: true,
+        recommendedQty: true,
+        purchaseOrder: { select: { status: true } },
+      },
+    });
+    const existingByPair = new Map<string, typeof existing>();
+    for (const row of existing) {
+      const key = `${row.skuId ?? ""}:${row.warehouseId ?? ""}`;
+      existingByPair.set(key, [...(existingByPair.get(key) ?? []), row]);
+    }
+
+    const keptIds = new Set<string>();
+    const toCreate = generated.filter((g) => {
+      const kept = (existingByPair.get(`${g.skuId}:${g.warehouseId}`) ?? []).filter(
+        (row) =>
+          classifyExistingProposal(
+            {
+              ...row,
+              countedAsInbound:
+                row.purchaseOrder !== null && row.purchaseOrder.status !== "UNCONFIRMED",
+            },
+            g.recommendedQty,
+          ) === "KEEP",
+      );
+      for (const row of kept) keptIds.add(row.id);
+      return kept.length === 0;
+    });
+    keptDecisionCount = generated.length - toCreate.length;
+
     await tx.recommendation.updateMany({
       where: {
         organizationId,
         type: "PURCHASE_ORDER",
         isLatest: true,
         workflowStatus: { in: ["PROPOSED", "IN_REVIEW"] },
+        id: { notIn: [...keptIds] },
       },
       data: { isLatest: false },
     });
 
-    for (const g of generated) {
+    for (const g of toCreate) {
       const rec = await tx.recommendation.create({
         data: {
           organizationId,
@@ -580,13 +623,19 @@ export async function runPurchasePlanningAnalysis(params: {
         actorUserId: triggeredByUserId,
         action: "PURCHASE_PLANNING_RUN",
         entityType: "Recommendation",
-        metadataJson: { generatedCount: generated.length, asOfDate: asOfIso },
+        metadataJson: {
+          generatedCount: generated.length,
+          keptDecisionCount,
+          asOfDate: asOfIso,
+        },
       },
     });
   });
 
   return {
     generatedCount: generated.length,
+    /** Needs already covered by a proposal somebody has acted on, left untouched. */
+    keptDecisionCount,
     calculatedAt: asOfIso,
   };
 }

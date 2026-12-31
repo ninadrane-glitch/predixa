@@ -1,7 +1,9 @@
 import type { PrismaClient } from "../generated/prisma/client.js";
-import { runOrganizationCalculations } from "../calculations/calculation-engine.js";
-import { reconcileOrganizationInventory } from "../reconciliation/reconciler.js";
-import { runDemandAndStockoutIntelligence } from "../forecasting/forecasting-engine.js";
+import {
+  drainWorkflows,
+  enqueueWorkflow,
+  type OrchestratorOptions,
+} from "../agents/orchestrator.js";
 
 /**
  * Dataset types whose import changes stock positions or demand history, and therefore
@@ -25,11 +27,9 @@ const REFRESHABLE_STATUSES = new Set(["COMPLETED", "COMPLETED_WITH_ERRORS"]);
 export interface PostImportRefreshResult {
   triggered: boolean;
   skippedReason: string | null;
-  reconciliationRunId: string | null;
-  calculationRunId: string | null;
-  /** True once forecasts and stockout-risk snapshots were rebuilt from the new data. */
-  forecastsRefreshed: boolean;
-  /** Populated when a stage threw. The import itself is never failed because of this. */
+  /** The agent run this upload started, or the earlier one if it was already seen. */
+  workflowRunId: string | null;
+  /** Agents that failed. The import itself is never failed because of this. */
   errors: string[];
 }
 
@@ -38,103 +38,70 @@ export function datasetAffectsPositions(datasetType: string): boolean {
 }
 
 /**
- * Re-derives reconciled positions and inventory calculations after an import lands.
+ * Runs every agent over the new data, so one upload updates stock, forecasts,
+ * stockout risk, transfers, excess, purchasing, alerts and recommendations.
  *
- * Without this, a successful upload is written to the database but every downstream page
- * (dashboard, forecasting, stockout risk, purchase planning) keeps reading the previous
- * calculation run and appears not to have received the upload at all.
- *
- * Deliberately non-fatal: the uploaded rows are already durably persisted, so a failure to
- * re-derive must surface as a warning rather than discard a good import.
+ * Deliberately non-fatal: the uploaded rows are already durably persisted, so a failing
+ * agent is reported in the AI Operations Centre rather than discarding a good import.
  */
-export async function refreshDerivedDataAfterImport(params: {
-  prisma: PrismaClient;
-  organizationId: string;
-  importJobId: string;
-  triggeredByUserId?: string | null;
-}): Promise<PostImportRefreshResult> {
+export async function refreshDerivedDataAfterImport(
+  params: {
+    prisma: PrismaClient;
+    organizationId: string;
+    importJobId: string;
+    triggeredByUserId?: string | null;
+  } & OrchestratorOptions,
+): Promise<PostImportRefreshResult> {
   const { prisma, organizationId, importJobId, triggeredByUserId = null } = params;
-
-  const result: PostImportRefreshResult = {
+  const skipped = (skippedReason: string): PostImportRefreshResult => ({
     triggered: false,
-    skippedReason: null,
-    reconciliationRunId: null,
-    calculationRunId: null,
-    forecastsRefreshed: false,
+    skippedReason,
+    workflowRunId: null,
     errors: [],
-  };
+  });
 
   const job = await prisma.importJob.findFirst({
     where: { organizationId, id: importJobId },
-    select: { datasetType: true, status: true, validRows: true },
+    select: {
+      datasetType: true,
+      status: true,
+      validRows: true,
+      fileName: true,
+      completedAt: true,
+    },
   });
 
-  if (!job) {
-    result.skippedReason = "Import job not found for this organization.";
-    return result;
-  }
+  if (!job) return skipped("Import job not found for this organization.");
   if (!REFRESHABLE_STATUSES.has(job.status)) {
-    result.skippedReason = `Import status ${job.status} produced no committed rows.`;
-    return result;
+    return skipped(`Import status ${job.status} produced no committed rows.`);
   }
   if (!datasetAffectsPositions(job.datasetType)) {
-    result.skippedReason = `Dataset ${job.datasetType} does not change stock positions or demand.`;
-    return result;
-  }
-  if (job.validRows <= 0) {
-    result.skippedReason = "Import committed zero valid rows.";
-    return result;
-  }
-
-  result.triggered = true;
-
-  try {
-    const reconciliation = await reconcileOrganizationInventory({
-      prisma,
-      organizationId,
-      triggeredByUserId: triggeredByUserId ?? undefined,
-      triggerType: "POST_IMPORT",
-    });
-    result.reconciliationRunId = reconciliation.id ?? null;
-  } catch (error) {
-    result.errors.push(
-      `Reconciliation failed after import: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    // Calculations read reconciled positions, so there is nothing useful to compute.
-    return result;
-  }
-
-  try {
-    const calculation = await runOrganizationCalculations({
-      prisma,
-      organizationId,
-      triggeredByUserId,
-      triggerType: "POST_IMPORT",
-    });
-    result.calculationRunId = calculation.id ?? null;
-  } catch (error) {
-    result.errors.push(
-      `Calculation run failed after import: ${error instanceof Error ? error.message : String(error)}`,
+    return skipped(
+      `Dataset ${job.datasetType} does not change stock positions or demand.`,
     );
   }
+  if (job.validRows <= 0) return skipped("Import committed zero valid rows.");
 
-  // Forecasts and stockout-risk snapshots carry their own copy of stock and
-  // demand. Without this stage a new upload reached the stock pages but the
-  // forecasting page and the dashboard's risk figures kept showing the
-  // previous file until someone pressed "Generate Forecasts".
-  try {
-    await runDemandAndStockoutIntelligence({
-      prisma,
-      organizationId,
-      triggeredByUserId,
-      // No method passed: the organization's configured default is used.
-    });
-    result.forecastsRefreshed = true;
-  } catch (error) {
-    result.errors.push(
-      `Forecast refresh failed after import: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  const run = await enqueueWorkflow({
+    prisma,
+    organizationId,
+    trigger: "IMPORT_COMPLETED",
+    // The finish time is part of the key: a retried import commits new rows and
+    // must run again, while a repeated message for the same finish must not.
+    idempotencyKey: `import:${importJobId}:${job.completedAt?.toISOString() ?? "unfinished"}`,
+    triggeredByUserId,
+    sourceLabel: job.fileName,
+  });
+  await drainWorkflows({ ...params, prisma, organizationId });
 
-  return result;
+  const failed = await prisma.agentRun.findMany({
+    where: { organizationId, workflowRunId: run.id, status: "FAILED" },
+    select: { agentKey: true, errorMessage: true },
+  });
+  return {
+    triggered: run.created,
+    skippedReason: run.created ? null : "This import was already processed.",
+    workflowRunId: run.id,
+    errors: failed.map((f) => `${f.agentKey}: ${f.errorMessage ?? "failed"}`),
+  };
 }

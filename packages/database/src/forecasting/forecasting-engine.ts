@@ -1,5 +1,6 @@
 import {
   allocateDemandByStockShare,
+  unattributedDemandShare,
   ALLOCATED_DEMAND_ASSUMPTION,
   buildCleanDemandSeries,
   CALCULATION_ENGINE_VERSION,
@@ -521,12 +522,43 @@ export async function runDemandAndStockoutIntelligence(params: {
     /**
      * Marketplace sales carry no warehouse, so warehouse forecasts would all
      * come out UNAVAILABLE and nothing could be acted on. Where that happens,
-     * place the product's total demand across the warehouses holding it, in
+     * place that demand across the warehouses holding the product, in
      * proportion to the stock each holds. Recorded as an assumption, never
-     * presented as measured warehouse demand.
+     * presented as measured warehouse demand. Sales that do name a warehouse
+     * are left out: they are already in that warehouse's own forecast.
      */
+    const daysWithDailyRows = new Set(
+      skuDaily.map((s) => s.salesDate.toISOString().slice(0, 10)),
+    );
+    const seriesWithoutWarehouse = buildCleanDemandSeries({
+      dailySalesRows: skuDaily
+        .filter((s) => s.warehouseId === null)
+        .map((s) => ({
+          salesDate: s.salesDate.toISOString(),
+          unitsSold: s.unitsSold,
+        })),
+      salesOrders: skuOrders
+        .filter(
+          (o) =>
+            o.salesOrder.warehouseId === null &&
+            !daysWithDailyRows.has(o.salesOrder.orderDate.toISOString().slice(0, 10)),
+        )
+        .map((o) => ({
+          orderDate: o.salesOrder.orderDate.toISOString(),
+          status: o.salesOrder.status,
+          quantity: o.quantity,
+        })),
+      asOfDate: asOfIso,
+      lookbackDays: 90,
+    });
+    const unattributedShare = unattributedDemandShare(
+      skuSeries.entries,
+      seriesWithoutWarehouse.entries,
+      skuForecast.windowStartDate,
+      skuForecast.windowEndDate,
+    );
     const allocation = allocateDemandByStockShare(
-      skuForecast.expectedDailyQty ?? 0,
+      (skuForecast.expectedDailyQty ?? 0) * unattributedShare,
       warehouses.map((wh) => ({
         warehouseId: wh.id,
         availableQty: availabilityByWarehouse.get(wh.id)?.res.value?.availableQty ?? null,
@@ -638,7 +670,7 @@ export async function runDemandAndStockoutIntelligence(params: {
       ) {
         whForecast.warnings.push({
           code: "WAREHOUSE_DEMAND_UNATTRIBUTED",
-          message: `Sales exist at SKU total level (${String(skuSeries.observedDays)}d), but no sales carry warehouse attribution for ${wh.code} and no stock is recorded there to apportion against; warehouse forecast stays UNAVAILABLE.`,
+          message: `Sales exist at SKU total level (${String(skuSeries.observedDays)}d), but none are recorded for ${wh.code} and there is no unassigned demand to share with it; warehouse forecast stays UNAVAILABLE.`,
         });
       }
 

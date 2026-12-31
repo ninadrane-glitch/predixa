@@ -15,7 +15,6 @@ import {
   type SourceSystemType,
 } from "@aii/shared";
 import type { PrismaClient } from "../index.js";
-import { runDemandAndStockoutIntelligence } from "../forecasting/forecasting-engine.js";
 import { parseTabularBuffer, type ParsedTabularRow } from "./tabular-parser.js";
 
 export type IssueDraft = Omit<ImportIssueItem, "id">;
@@ -536,6 +535,13 @@ export async function validateImportDataset(params: {
         if (!res.ok) pushError(field, "INVALID_NUMBER", res.error);
       }
       if (!unitCostRes.ok) pushError("unitCost", "INVALID_NUMBER", unitCostRes.error);
+      else if (
+        reverseMap.has("unitCost") &&
+        unitCostRes.value === null &&
+        (!valueCostRes.ok || valueCostRes.value === null)
+      ) {
+        pushWarning("unitCost", "MISSING_PRODUCT_COST", "Unit cost is missing (kept null, not 0).");
+      }
 
       if (
         onHand.ok &&
@@ -1114,11 +1120,13 @@ const AUTO_PROVISION_TOTAL_PATTERNS = /^(grand\s*total|total|sub\s*total|subtota
 async function autoProvisionMasters(params: {
   prisma: PrismaClient;
   organizationId: string;
+  sourceSystemId: string;
   rows: ParsedTabularRow[];
   columnMap: Record<string, string>;
   sourceFileName: string;
 }) {
-  const { prisma, organizationId, rows, columnMap, sourceFileName } = params;
+  const { prisma, organizationId, sourceSystemId, rows, columnMap, sourceFileName } =
+    params;
 
   const reverseMap = new Map<string, string>();
   for (const [src, tgt] of Object.entries(columnMap)) {
@@ -1182,19 +1190,42 @@ async function autoProvisionMasters(params: {
 
   if (warehouseInfoMap.size === 0 && skuInfoMap.size === 0) return;
 
-  const [existingWarehouses, existingSkus] = await Promise.all([
-    prisma.warehouse.findMany({
-      where: { organizationId },
-      select: { code: true },
-    }),
-    prisma.sKU.findMany({
-      where: { organizationId },
-      select: { skuCode: true },
-    }),
-  ]);
+  // A code someone has confirmed as another name for an existing SKU or
+  // warehouse is already known. Creating a master for it would leave a
+  // duplicate, and stock could be recorded against the duplicate.
+  const confirmedForThisSource = {
+    organizationId,
+    status: "CONFIRMED" as const,
+    OR: [{ sourceSystemId: null }, { sourceSystemId }],
+  };
+  const [existingWarehouses, existingSkus, warehouseAliases, skuAliases] =
+    await Promise.all([
+      prisma.warehouse.findMany({
+        where: { organizationId },
+        select: { code: true },
+      }),
+      prisma.sKU.findMany({
+        where: { organizationId },
+        select: { skuCode: true },
+      }),
+      prisma.warehouseAlias.findMany({
+        where: { ...confirmedForThisSource, warehouseId: { not: null } },
+        select: { externalCode: true },
+      }),
+      prisma.sKUAlias.findMany({
+        where: { ...confirmedForThisSource, skuId: { not: null } },
+        select: { aliasCode: true },
+      }),
+    ]);
 
-  const existingWhCodes = new Set(existingWarehouses.map((w) => w.code.toUpperCase()));
-  const existingSkuCodes = new Set(existingSkus.map((s) => s.skuCode.toUpperCase()));
+  const existingWhCodes = new Set([
+    ...existingWarehouses.map((w) => w.code.toUpperCase()),
+    ...warehouseAliases.map((a) => a.externalCode.toUpperCase()),
+  ]);
+  const existingSkuCodes = new Set([
+    ...existingSkus.map((s) => s.skuCode.toUpperCase()),
+    ...skuAliases.map((a) => a.aliasCode.toUpperCase()),
+  ]);
 
   const newWarehouses = [...warehouseInfoMap.entries()].filter(
     ([code]) => !existingWhCodes.has(code),
@@ -1244,8 +1275,14 @@ export async function executeImportJob(params: {
   prisma: PrismaClient;
   organizationId: string;
   importJobId: string;
+  /**
+   * Run a finished import again to pick up rows that were rejected, usually
+   * because a SKU or warehouse code has been confirmed since. Only those rows
+   * are written: rows that already loaded may have been updated by a newer file.
+   */
+  retryRejectedRows?: boolean;
 }) {
-  const { prisma, organizationId, importJobId } = params;
+  const { prisma, organizationId, importJobId, retryRejectedRows = false } = params;
 
   const job = await prisma.importJob.findFirst({
     where: { id: importJobId, organizationId },
@@ -1259,8 +1296,13 @@ export async function executeImportJob(params: {
     throw new Error(`Import job "${importJobId}" or its uploaded payload was not found.`);
   }
 
+  const retryingRejected = retryRejectedRows && job.status === "COMPLETED_WITH_ERRORS";
+
   // Idempotency guard: never re-run a finished or concurrently-claimed job after retry
-  if (job.status === "COMPLETED" || job.status === "COMPLETED_WITH_ERRORS") {
+  if (
+    job.status === "COMPLETED" ||
+    (job.status === "COMPLETED_WITH_ERRORS" && !retryingRejected)
+  ) {
     return job;
   }
 
@@ -1268,7 +1310,9 @@ export async function executeImportJob(params: {
     where: {
       id: job.id,
       organizationId,
-      status: { in: ["QUEUED", "PENDING_CONFIRMATION", "FAILED"] },
+      status: retryingRejected
+        ? "COMPLETED_WITH_ERRORS"
+        : { in: ["QUEUED", "PENDING_CONFIRMATION", "FAILED"] },
     },
     data: { status: "PROCESSING", startedAt: new Date(), errorMessage: null },
   });
@@ -1314,6 +1358,7 @@ export async function executeImportJob(params: {
       await autoProvisionMasters({
         prisma,
         organizationId,
+        sourceSystemId: sourceSystem.id,
         rows: parsed.rows,
         columnMap,
         sourceFileName: job.fileName,
@@ -1332,6 +1377,29 @@ export async function executeImportJob(params: {
       sourceSystemId: sourceSystem.id,
       fileHash: job.fileHash,
     });
+
+    // Snapshots are left whole here: they only ever add positions that are missing.
+    if (retryingRejected && job.datasetType !== "INVENTORY_SNAPSHOT") {
+      const rejected = await prisma.dataQualityIssue.findMany({
+        where: { organizationId, importJobId: job.id, severity: "ERROR" },
+        select: { rowNumber: true },
+      });
+      const rejectedRows = new Set(rejected.map((r) => r.rowNumber));
+      const loadedByAnotherFile = new Set(validation.replacedRowKeys);
+      validation.validRecords = validation.validRecords.filter(
+        (rec) =>
+          rejectedRows.has(rec.rowNumber) &&
+          !loadedByAnotherFile.has(String(rec.normalized.logicalRowKey)),
+      );
+      validation.replacedRowKeys = [];
+      // Nothing is replaced on a retry, so the file's own rows must not say so.
+      validation.issues = validation.issues.filter(
+        (issue) => issue.errorCode !== "SALES_ROW_REPLACED",
+      );
+      validation.summary.warningRows = new Set(
+        validation.issues.filter((i) => i.severity === "WARNING").map((i) => i.rowNumber),
+      ).size;
+    }
 
     const resultSummary = await prisma.$transaction(async (tx) => {
       // Preserve raw uploaded rows immutably for auditability & repeatable reprocessing.
@@ -1475,6 +1543,12 @@ export async function executeImportJob(params: {
       await tx.dataQualityIssue.deleteMany({
         where: { organizationId, importJobId: job.id },
       });
+
+      if (retryingRejected) {
+        await tx.dataQualityIssue.deleteMany({
+          where: { organizationId, importJobId: job.id },
+        });
+      }
 
       if (validation.issues.length > 0) {
         const issueRows = validation.issues.map((issue) => ({
@@ -1794,13 +1868,16 @@ export async function executeImportJob(params: {
             where: {
               organizationId_poNumber: { organizationId, poNumber: String(n.poNumber) },
             },
-            update: {
-              status: n.status as PoStatus,
-              expectedDeliveryDate: n.expectedDeliveryDate as Date | null,
-              confirmedAt: n.status === "CONFIRMED" ? new Date() : undefined,
-              sourceSystemId: sourceSystem.id,
-              importJobId: job.id,
-            },
+            // A retry adds its missing lines and leaves the order as it is now.
+            update: retryingRejected
+              ? {}
+              : {
+                  status: n.status as PoStatus,
+                  expectedDeliveryDate: n.expectedDeliveryDate as Date | null,
+                  confirmedAt: n.status === "CONFIRMED" ? new Date() : undefined,
+                  sourceSystemId: sourceSystem.id,
+                  importJobId: job.id,
+                },
             create: {
               organizationId,
               poNumber: String(n.poNumber),
@@ -1824,12 +1901,14 @@ export async function executeImportJob(params: {
                 skuId: String(n.skuId),
               },
             },
-            update: {
-              orderedQty: Number(n.orderedQty),
-              receivedQty: Number(n.receivedQty ?? 0),
-              cancelledQty: Number(n.cancelledQty ?? 0),
-              unitCost: n.unitCost !== null ? (n.unitCost as number) : undefined,
-            },
+            update: retryingRejected
+              ? {}
+              : {
+                  orderedQty: Number(n.orderedQty),
+                  receivedQty: Number(n.receivedQty ?? 0),
+                  cancelledQty: Number(n.cancelledQty ?? 0),
+                  unitCost: n.unitCost !== null ? (n.unitCost as number) : undefined,
+                },
             create: {
               organizationId,
               purchaseOrderId: po.id,
@@ -1916,9 +1995,9 @@ export async function executeImportJob(params: {
                 transferNumber: String(n.transferNumber),
               },
             },
-            update: {
-              expectedArrivalDate: n.expectedArrivalDate as Date | null,
-            },
+            update: retryingRejected
+              ? {}
+              : { expectedArrivalDate: n.expectedArrivalDate as Date | null },
             create: {
               organizationId,
               transferNumber: String(n.transferNumber),
@@ -1939,11 +2018,13 @@ export async function executeImportJob(params: {
                 skuId: String(n.skuId),
               },
             },
-            update: {
-              requestedQty: Number(n.requestedQty),
-              shippedQty: Number(n.shippedQty ?? 0),
-              receivedQty: Number(n.receivedQty ?? 0),
-            },
+            update: retryingRejected
+              ? {}
+              : {
+                  requestedQty: Number(n.requestedQty),
+                  shippedQty: Number(n.shippedQty ?? 0),
+                  receivedQty: Number(n.receivedQty ?? 0),
+                },
             create: {
               organizationId,
               stockTransferId: transfer.id,
@@ -2040,33 +2121,16 @@ export async function executeImportJob(params: {
       maxWait: 30_000,
     });
 
-    // Auto-trigger demand forecasting after successful SALES_HISTORY import
-    if (
-      job.datasetType === "SALES_HISTORY" &&
-      resultSummary.status !== "FAILED" &&
-      (resultSummary as { validRows?: number }).validRows &&
-      Number((resultSummary as { validRows?: number }).validRows) > 0
-    ) {
-      try {
-        await runDemandAndStockoutIntelligence({
-          prisma,
-          organizationId,
-          triggeredByUserId: job.uploadedByUserId,
-        });
-      } catch {
-        // Non-fatal: import succeeded, forecasting can be re-triggered manually
-      }
-    }
-
     return resultSummary;
   } catch (error) {
     await prisma.importJob.update({
       where: { organizationId_id: { organizationId, id: job.id } },
       data: {
-        status: "FAILED",
+        // A failed retry changes nothing, so the rows loaded earlier still stand.
+        status: retryingRejected ? "COMPLETED_WITH_ERRORS" : "FAILED",
         errorMessage:
           error instanceof Error ? error.message : "Import processing failed.",
-        completedAt: new Date(),
+        completedAt: retryingRejected ? job.completedAt : new Date(),
       },
     });
     throw error;

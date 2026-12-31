@@ -1,9 +1,11 @@
 import {
   buildRecommendationIssueKey,
+  classifyExistingProposal,
   computeDeterministicPriority,
   computeEvidenceFingerprint,
   evaluateSupplierPurchaseOption,
   evaluateTransferProposal,
+  isDecidedProposal,
   selectPreferredSupplierCandidate,
   type ConfidenceStatus,
   type PriorityBand,
@@ -59,6 +61,19 @@ const ACTIVE_OPEN_LIFECYCLES = new Set([
   "APPROVED",
   "IN_PROGRESS",
 ]);
+
+/** Proposals that turn into an order or a transfer once somebody approves them. */
+const EXECUTABLE_TYPES = new Set<string>(["PURCHASE_ORDER", "INTER_WAREHOUSE_TRANSFER"]);
+
+/** Past the draft stage, so the stock figures already count it as inbound. */
+function isCountedAsInbound(r: {
+  purchaseOrder: { status: string } | null;
+  stockTransfer: { status: string } | null;
+}): boolean {
+  if (r.purchaseOrder) return r.purchaseOrder.status !== "UNCONFIRMED";
+  if (r.stockTransfer) return !["DRAFT", "RECOMMENDED"].includes(r.stockTransfer.status);
+  return false;
+}
 
 /**
  * Consumes outputs from Stockout Intelligence, Warehouse Transfers, Purchase Planning,
@@ -163,6 +178,10 @@ export async function runCentralRecommendationEngine(params: {
     prisma.recommendation.findMany({
       where: { organizationId },
       orderBy: { createdAt: "desc" },
+      include: {
+        purchaseOrder: { select: { status: true } },
+        stockTransfer: { select: { status: true } },
+      },
     }),
   ]);
 
@@ -867,7 +886,34 @@ export async function runCentralRecommendationEngine(params: {
           continue;
         }
 
-        if (ACTIVE_OPEN_LIFECYCLES.has(matchingExisting.lifecycleStatus)) {
+        // An approved quantity is what the order gets drafted from, so new data
+        // must not rewrite it, and a rejected quantity must not come back. The
+        // same goes for a supplier somebody chose over the engine's pick.
+        const countedAsInbound = isCountedAsInbound(matchingExisting);
+        if (EXECUTABLE_TYPES.has(c.type)) {
+          const disposition = classifyExistingProposal(
+            { ...matchingExisting, countedAsInbound },
+            c.recommendedQty,
+          );
+          const decided =
+            isDecidedProposal(matchingExisting) ||
+            matchingExisting.lifecycleStatus === "REJECTED";
+          const supplierChosenByPerson =
+            c.type === "PURCHASE_ORDER" &&
+            matchingExisting.workflowStatus === "IN_REVIEW" &&
+            matchingExisting.supplierId !== null &&
+            matchingExisting.supplierId !== c.supplierId;
+          if (disposition === "KEEP" && (decided || supplierChosenByPerson)) {
+            unchangedDedupedCount++;
+            continue;
+          }
+        }
+
+        if (
+          ACTIVE_OPEN_LIFECYCLES.has(matchingExisting.lifecycleStatus) &&
+          // Its order is on the way and already netted off: this is a new need.
+          !(EXECUTABLE_TYPES.has(c.type) && countedAsInbound)
+        ) {
           if (prevFp === fingerprint && matchingExisting.issueKey === c.issueKey) {
             // Identical underlying evidence -> deduplicate without bumping version
             await tx.recommendation.update({
@@ -1013,7 +1059,10 @@ export async function runCentralRecommendationEngine(params: {
         oldRec.isLatest &&
         oldRec.issueKey &&
         ACTIVE_OPEN_LIFECYCLES.has(oldRec.lifecycleStatus) &&
-        !generatedKeySet.has(oldRec.issueKey)
+        !generatedKeySet.has(oldRec.issueKey) &&
+        // The need disappears once an order covers it. That is the order
+        // working, not a reason to expire the decision still being carried out.
+        !(EXECUTABLE_TYPES.has(oldRec.type) && isDecidedProposal(oldRec))
       ) {
         await tx.recommendation.update({
           where: { id: oldRec.id },

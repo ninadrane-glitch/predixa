@@ -116,19 +116,26 @@ describe("Data Reconciliation, Aliases, Source Rules, Conflicts & Tenant Isolati
       .send({ code: "AMAZON_IN", name: "Amazon FBA India", type: "AMAZON_IN" })
       .expect(201);
 
-    // 3. Upload Unicommerce CSV containing unmapped alias "UNI-GLOW-30" & unmapped WH "BLR_RACK_1"
-    const uniCsv = Buffer.from(
-      "Item SKU,SKU Name,WH Code,Warehouse Name,On Hand Qty,Reserved Qty\n" +
-        "UNI-GLOW-30,Vitamin C Glow Serum 30ml,BLR_RACK_1,Bengaluru Hub North,100,10\n",
+    await agentA
+      .post("/api/v1/suppliers")
+      .set("x-csrf-token", csrfA)
+      .send({ code: "SUP-01", name: "Aroma Formulations" })
+      .expect(201);
+
+    // 3. Upload a Unicommerce PO file containing unmapped alias "UNI-GLOW-30" & unmapped WH "BLR_RACK_1".
+    // Stock and sales files create missing masters; a PO file never does, so it must wait for a person.
+    const uniPoCsv = Buffer.from(
+      "PO Number,Supplier Code,PO Status,Order Date,Item SKU,SKU Name,WH Code,Warehouse Name,Ordered Qty\n" +
+        "PO-UNI-1,SUP-01,UNCONFIRMED,2026-12-16,UNI-GLOW-30,Vitamin C Glow Serum 30ml,BLR_RACK_1,Bengaluru Hub North,100\n",
       "utf8",
     );
     const uniUpload = await agentA
       .post("/api/v1/imports/upload")
       .set("x-csrf-token", csrfA)
-      .field("datasetType", "INVENTORY_SNAPSHOT")
+      .field("datasetType", "PURCHASE_ORDERS")
       .field("sourceSystemType", "UNICOMMERCE")
       .field("sourceSystemName", "UNICOMMERCE")
-      .attach("file", uniCsv, "unicommerce-stock.csv")
+      .attach("file", uniPoCsv, "unicommerce-po.csv")
       .expect(201);
     const uniJobId = uniUpload.body.importJob.id as string;
 
@@ -136,15 +143,17 @@ describe("Data Reconciliation, Aliases, Source Rules, Conflicts & Tenant Isolati
       .post(`/api/v1/imports/${uniJobId}/confirm`)
       .set("x-csrf-token", csrfA)
       .send({
-        datasetType: "INVENTORY_SNAPSHOT",
+        datasetType: "PURCHASE_ORDERS",
         sourceSystemType: "UNICOMMERCE",
         sourceSystemName: "UNICOMMERCE",
-        snapshotAt: "2026-12-17T08:00:00.000Z",
         columnMap: {
+          "PO Number": "poNumber",
+          "Supplier Code": "supplierCode",
+          "PO Status": "status",
+          "Order Date": "orderDate",
           "Item SKU": "skuCode",
-          "WH Code": "warehouseCode",
-          "On Hand Qty": "onHandQty",
-          "Reserved Qty": "reservedQty",
+          "WH Code": "destinationWarehouseCode",
+          "Ordered Qty": "orderedQty",
         },
         processSync: true,
       })
@@ -217,6 +226,124 @@ describe("Data Reconciliation, Aliases, Source Rules, Conflicts & Tenant Isolati
       .expect(201);
     expect(reproRes.body.validRows).toBe(1);
     expect(reproRes.body.errorRows).toBe(0);
+    const recoveredLines = await prisma.purchaseOrderItem.findMany({
+      where: { organizationId: orgAId, purchaseOrder: { poNumber: "PO-UNI-1" } },
+    });
+    expect(recoveredLines).toHaveLength(1);
+    expect(recoveredLines[0]!.skuId).toBe(skuId);
+    expect(recoveredLines[0]!.orderedQty).toBe(100);
+    expect(
+      await prisma.rawImportRecord.count({ where: { importJobId: uniJobId } }),
+    ).toBe(1);
+    // The recovered order reaches every page without another button press
+    expect(
+      await prisma.workflowRun.count({
+        where: { organizationId: orgAId, trigger: "IMPORT_COMPLETED", status: "COMPLETED" },
+      }),
+    ).toBe(1);
+
+    // A file with one good and one rejected line: the retry adds the rejected
+    // line and leaves the good one as later work changed it.
+    const mixedCsv = Buffer.from(
+      "PO Number,Supplier Code,PO Status,Order Date,Item SKU,WH Code,Ordered Qty\n" +
+        "PO-UNI-2,SUP-01,UNCONFIRMED,2026-12-16,UNI-GLOW-30,BLR_RACK_1,40\n" +
+        "PO-UNI-2,SUP-01,UNCONFIRMED,2026-12-16,UNI-MASK-50,BLR_RACK_1,60\n",
+      "utf8",
+    );
+    const mixedUp = await agentA
+      .post("/api/v1/imports/upload")
+      .set("x-csrf-token", csrfA)
+      .field("datasetType", "PURCHASE_ORDERS")
+      .field("sourceSystemType", "UNICOMMERCE")
+      .field("sourceSystemName", "UNICOMMERCE")
+      .attach("file", mixedCsv, "unicommerce-po-2.csv")
+      .expect(201);
+    const mixedJobId = mixedUp.body.importJob.id as string;
+    const mixedConfirm = await agentA
+      .post(`/api/v1/imports/${mixedJobId}/confirm`)
+      .set("x-csrf-token", csrfA)
+      .send({
+        datasetType: "PURCHASE_ORDERS",
+        sourceSystemType: "UNICOMMERCE",
+        sourceSystemName: "UNICOMMERCE",
+        columnMap: {
+          "PO Number": "poNumber",
+          "Supplier Code": "supplierCode",
+          "PO Status": "status",
+          "Order Date": "orderDate",
+          "Item SKU": "skuCode",
+          "WH Code": "destinationWarehouseCode",
+          "Ordered Qty": "orderedQty",
+        },
+        processSync: true,
+      })
+      .expect(201);
+    expect(mixedConfirm.body.validRows).toBe(1);
+    expect(mixedConfirm.body.errorRows).toBe(1);
+
+    await prisma.purchaseOrder.updateMany({
+      where: { organizationId: orgAId, poNumber: "PO-UNI-2" },
+      data: { status: "PARTIALLY_RECEIVED" },
+    });
+    await prisma.purchaseOrderItem.updateMany({
+      where: { organizationId: orgAId, purchaseOrder: { poNumber: "PO-UNI-2" } },
+      data: { receivedQty: 15 },
+    });
+    const maskSku = await agentA
+      .post("/api/v1/skus")
+      .set("x-csrf-token", csrfA)
+      .send({ skuCode: "UNI-MASK-50", name: "Clay Mask 50g" })
+      .expect(201);
+    const mixedRetry = await agentA
+      .post(`/api/v1/reconciliation/reprocess-import/${mixedJobId}`)
+      .set("x-csrf-token", csrfA)
+      .send({})
+      .expect(201);
+    expect(mixedRetry.body.errorRows).toBe(0);
+    const mixedPo = await prisma.purchaseOrder.findFirstOrThrow({
+      where: { organizationId: orgAId, poNumber: "PO-UNI-2" },
+      include: { items: true },
+    });
+    expect(mixedPo.status).toBe("PARTIALLY_RECEIVED");
+    expect(mixedPo.items).toHaveLength(2);
+    expect(mixedPo.items.find((i) => i.skuId === skuId)!.receivedQty).toBe(15);
+    expect(mixedPo.items.find((i) => i.skuId === maskSku.body.id)!.orderedQty).toBe(60);
+
+    // A stock file using the confirmed codes lands on the confirmed SKU and warehouse,
+    // and does not create a second SKU or warehouse for them.
+    const uniCsv = Buffer.from(
+      "Item SKU,SKU Name,WH Code,Warehouse Name,On Hand Qty,Reserved Qty\n" +
+        "UNI-GLOW-30,Vitamin C Glow Serum 30ml,BLR_RACK_1,Bengaluru Hub North,100,10\n",
+      "utf8",
+    );
+    const uniStock = await agentA
+      .post("/api/v1/imports/upload")
+      .set("x-csrf-token", csrfA)
+      .field("datasetType", "INVENTORY_SNAPSHOT")
+      .field("sourceSystemType", "UNICOMMERCE")
+      .field("sourceSystemName", "UNICOMMERCE")
+      .attach("file", uniCsv, "unicommerce-stock.csv")
+      .expect(201);
+    const uniStockConfirm = await agentA
+      .post(`/api/v1/imports/${uniStock.body.importJob.id}/confirm`)
+      .set("x-csrf-token", csrfA)
+      .send({
+        datasetType: "INVENTORY_SNAPSHOT",
+        sourceSystemType: "UNICOMMERCE",
+        sourceSystemName: "UNICOMMERCE",
+        snapshotAt: "2026-12-17T08:00:00.000Z",
+        columnMap: {
+          "Item SKU": "skuCode",
+          "WH Code": "warehouseCode",
+          "On Hand Qty": "onHandQty",
+          "Reserved Qty": "reservedQty",
+        },
+        processSync: true,
+      })
+      .expect(201);
+    expect(uniStockConfirm.body.validRows).toBe(1);
+    expect(await prisma.sKU.count({ where: { organizationId: orgAId } })).toBe(2); // the serum and the mask
+    expect(await prisma.warehouse.count({ where: { organizationId: orgAId } })).toBe(1);
 
     // 5. Upload conflicting overlapping Amazon snapshot (72 available vs Unicommerce 90 available)
     const amzCsv = Buffer.from(
@@ -347,7 +474,7 @@ describe("Data Reconciliation, Aliases, Source Rules, Conflicts & Tenant Isolati
     const pos3 = await agentA.get("/api/v1/reconciliation/positions").expect(200);
     expect(pos3.body.items[0].status).toBe("RULE_RESOLVED_CONFLICT");
     expect(pos3.body.items[0].availableQty).toBe(90);
-    expect(pos3.body.items[0].ruleExplanation).toContain("Unicommerce WMS");
+    expect(pos3.body.items[0].ruleExplanation).toContain("UNICOMMERCE");
 
     // 6. Tenant isolation & RBAC checks
     const orgBPositions = await agentB.get("/api/v1/reconciliation/positions").expect(200);

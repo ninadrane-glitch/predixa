@@ -118,10 +118,10 @@ describe("Stage 12 Central Recommendation Engine (integration)", () => {
     const csrfViewer = csrfViewerRes.body.csrfToken as string;
 
     await viewerAgent
-      .post("/api/v1/organizations/accept-invitation")
+      .post("/api/v1/organizations/invitations/accept")
       .set(CSRF_HEADER_NAME, csrfViewer)
-      .send({ token: inviteRes.body.token })
-      .expect(201);
+      .send({ token: inviteRes.body.devPreviewToken })
+      .expect(200);
 
     // Seed Org A master data + snapshots across all 5 recommendation sources
     const [whMum, whBlr, sup] = await Promise.all([
@@ -368,7 +368,7 @@ describe("Stage 12 Central Recommendation Engine (integration)", () => {
     });
 
     // 4. Overdue Purchase Order (SUPPLIER_RISK)
-    await prisma.purchaseOrder.create({
+    const latePo = await prisma.purchaseOrder.create({
       data: {
         organizationId: orgAId,
         poNumber: `PO-LATE-${suffix}`,
@@ -377,14 +377,15 @@ describe("Stage 12 Central Recommendation Engine (integration)", () => {
         status: "CONFIRMED",
         orderDate: new Date("2026-12-01T00:00:00.000Z"),
         expectedDeliveryDate: new Date("2026-12-10T00:00:00.000Z"),
-        items: {
-          create: {
-            organizationId: orgAId,
-            skuId: skuCrit.id,
-            orderedQty: 100,
-            unitCost: 250,
-          },
-        },
+      },
+    });
+    await prisma.purchaseOrderItem.create({
+      data: {
+        organizationId: orgAId,
+        purchaseOrderId: latePo.id,
+        skuId: skuCrit.id,
+        orderedQty: 100,
+        unitCost: 250,
       },
     });
 

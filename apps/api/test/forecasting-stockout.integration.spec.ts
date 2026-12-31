@@ -445,7 +445,7 @@ describe("Stage 8 Demand Forecasting, WAPE & Stockout Intelligence (integration)
 
     expect(runRes.body.method).toBe("MA_30");
     expect(runRes.body.forecastsCount).toBeGreaterThanOrEqual(6);
-    expect(runRes.body.stockoutCount).toBe(12); // 6 SKUs * 2 warehouses
+    expect(runRes.body.stockoutCount).toBe(7); // 6 SKUs at BLR-01, plus FC-CRIT-01 at MUM-01. Pairs with no stock, sales or inbound are left out.
 
     // Inspect SKU-level forecast detail on FC-CRIT-01
     const critDetail = await agentA

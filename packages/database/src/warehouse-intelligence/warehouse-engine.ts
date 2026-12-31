@@ -3,7 +3,9 @@ import {
   calculateEligibleInbound,
   calculateTransferableSurplus,
   calculateDestinationRequirement,
+  classifyExistingProposal,
   evaluateTransferProposal,
+  isDecidedProposal,
   type StockoutRiskLabel,
   type SupplierReplenishmentInput,
   type TransferLaneInput,
@@ -642,6 +644,29 @@ export async function buildWarehouseDashboard(params: {
   };
 }
 
+const EXISTING_TRANSFER_SELECT = {
+  id: true,
+  skuId: true,
+  warehouseId: true,
+  sourceWarehouseId: true,
+  workflowStatus: true,
+  lifecycleStatus: true,
+  assignedToUserId: true,
+  recommendedQty: true,
+  editedQty: true,
+  approvedQty: true,
+  stockTransfer: { select: { status: true } },
+} as const;
+
+/** Past the draft stage, where the position figures already account for it. */
+function isTransferUnderWay(r: { stockTransfer: { status: string } | null }): boolean {
+  return (
+    r.stockTransfer !== null &&
+    r.stockTransfer.status !== "DRAFT" &&
+    r.stockTransfer.status !== "RECOMMENDED"
+  );
+}
+
 /**
  * Generates deterministic inter-warehouse transfer recommendations without violating source safety stock,
  * allocating greedy donor surplus carefully and flagging late transfers as infeasible for immediate shortages.
@@ -669,9 +694,36 @@ export async function runWarehouseTransferAnalysis(params: {
     asOfDate,
   });
 
+  // Transfers somebody approved that have not left yet. Their units are still
+  // on the source's shelf, so without this the same surplus would be promised
+  // to a second warehouse on the next run.
+  const approvedNotMoved = (
+    await prisma.recommendation.findMany({
+      where: { organizationId, type: "INTER_WAREHOUSE_TRANSFER", isLatest: true },
+      select: EXISTING_TRANSFER_SELECT,
+    })
+  ).filter((r) => isDecidedProposal(r) && !isTransferUnderWay(r));
+  const promisedOut = new Map<string, number>();
+  const promisedIn = new Map<string, number>();
+  for (const r of approvedNotMoved) {
+    const qty = r.approvedQty ?? r.editedQty ?? r.recommendedQty;
+    if (qty === null) continue;
+    const outKey = `${r.skuId ?? ""}:${r.sourceWarehouseId ?? ""}`;
+    const inKey = `${r.skuId ?? ""}:${r.warehouseId ?? ""}`;
+    promisedOut.set(outKey, (promisedOut.get(outKey) ?? 0) + qty);
+    promisedIn.set(inKey, (promisedIn.get(inKey) ?? 0) + qty);
+  }
+
   // Group positions by SKU
   const bySku = new Map<string, WarehouseSkuPositionInput[]>();
-  for (const p of ctx.skuPositions) {
+  for (const position of ctx.skuPositions) {
+    const pairKey = `${position.skuId}:${position.warehouseId}`;
+    const p: WarehouseSkuPositionInput = {
+      ...position,
+      minTransferReserveUnits:
+        position.minTransferReserveUnits + (promisedOut.get(pairKey) ?? 0),
+      eligibleInboundQty: position.eligibleInboundQty + (promisedIn.get(pairKey) ?? 0),
+    };
     const arr = bySku.get(p.skuId) ?? [];
     arr.push(p);
     bySku.set(p.skuId, arr);
@@ -787,20 +839,44 @@ export async function runWarehouseTransferAnalysis(params: {
     }
   }
 
+  let keptDecisionCount = 0;
+
   // Persist recommendations inside transaction, archiving prior un-actioned proposals
   const saved = await prisma.$transaction(async (tx) => {
+    const existing = await tx.recommendation.findMany({
+      where: { organizationId, type: "INTER_WAREHOUSE_TRANSFER", isLatest: true },
+      select: EXISTING_TRANSFER_SELECT,
+    });
+    const keptIds = new Set<string>();
+    const toCreate = proposals.filter((p) => {
+      const kept = existing.filter(
+        (r) =>
+          r.skuId === p.skuId &&
+          r.warehouseId === p.destinationWarehouseId &&
+          r.sourceWarehouseId === p.sourceWarehouseId &&
+          classifyExistingProposal(
+            { ...r, countedAsInbound: isTransferUnderWay(r) },
+            p.recommendedQty,
+          ) === "KEEP",
+      );
+      for (const r of kept) keptIds.add(r.id);
+      return kept.length === 0;
+    });
+    keptDecisionCount = proposals.length - toCreate.length;
+
     await tx.recommendation.updateMany({
       where: {
         organizationId,
         type: "INTER_WAREHOUSE_TRANSFER",
         isLatest: true,
         workflowStatus: { in: ["PROPOSED", "IN_REVIEW"] },
+        id: { notIn: [...keptIds] },
       },
       data: { isLatest: false },
     });
 
     const createdIds: string[] = [];
-    for (const p of proposals) {
+    for (const p of toCreate) {
       const rec = await tx.recommendation.create({
         data: {
           organizationId,
@@ -881,6 +957,7 @@ export async function runWarehouseTransferAnalysis(params: {
         entityType: "Recommendation",
         metadataJson: {
           generatedCount: proposals.length,
+          keptDecisionCount,
           feasibleCount: proposals.filter((x) => x.isFeasibleForImmediateShortage)
             .length,
           lateCount: proposals.filter(
@@ -896,6 +973,8 @@ export async function runWarehouseTransferAnalysis(params: {
 
   return {
     generatedCount: saved.length,
+    /** Moves already covered by a proposal somebody has acted on, left untouched. */
+    keptDecisionCount,
     feasibleCount: proposals.filter((x) => x.isFeasibleForImmediateShortage).length,
     lateCount: proposals.filter((x) => x.feasibilityStatus === "LATE_FOR_SHORTAGE")
       .length,

@@ -8,26 +8,26 @@ import {
 
 describe("normalizeProductName", () => {
   it("ignores case and surrounding whitespace", () => {
-    expect(normalizeProductName("  Medisorb Small Pack of 1 ")).toBe(
-      "medisorb small pack of 1",
+    expect(normalizeProductName("  ComfyPad Small Pack of 1 ")).toBe(
+      "comfypad small pack of 1",
     );
   });
 
   it("collapses repeated internal whitespace", () => {
-    expect(normalizeProductName("Medisorb   Small\tPack of 1")).toBe(
-      "medisorb small pack of 1",
+    expect(normalizeProductName("ComfyPad   Small\tPack of 1")).toBe(
+      "comfypad small pack of 1",
     );
   });
 
   it("keeps pack size significant so different packs never merge", () => {
-    expect(normalizeProductName("Medisorb Small Pack of 1")).not.toBe(
-      normalizeProductName("Medisorb Small Pack of 2"),
+    expect(normalizeProductName("ComfyPad Small Pack of 1")).not.toBe(
+      normalizeProductName("ComfyPad Small Pack of 2"),
     );
   });
 
   it("keeps size significant", () => {
-    expect(normalizeProductName("Medisorb XL")).not.toBe(
-      normalizeProductName("Medisorb XXL"),
+    expect(normalizeProductName("ComfyPad XL")).not.toBe(
+      normalizeProductName("ComfyPad XXL"),
     );
   });
 });
@@ -38,7 +38,7 @@ describe("pickDisplayName", () => {
   });
 
   it("is deterministic regardless of input order", () => {
-    const names = ["Medisorb Small", "medisorb small", "MEDISORB SMALL"];
+    const names = ["ComfyPad Small", "comfypad small", "COMFYPAD SMALL"];
     expect(pickDisplayName(names)).toBe(pickDisplayName([...names].reverse()));
   });
 });
@@ -51,38 +51,38 @@ describe("groupSkusIntoProducts", () => {
     productId: productId ?? null,
   });
 
-  it("collapses the five Medisorb XXL listings into one product row", () => {
+  it("collapses the five ComfyPad XXL listings into one product row", () => {
     const groups = groupSkusIntoProducts([
-      sku("1", "HPCA33668", "Medisorb XXL Pack of 1"),
-      sku("2", "HPCA35250", "Medisorb XXL Pack of 1"),
-      sku("3", "HPCA46311", "Medisorb XXL Pack of 1"),
-      sku("4", "HPCA35577", "Medisorb XXL Pack of 1"),
-      sku("5", "HPCA38035", "Medisorb XXL Pack of 1"),
+      sku("1", "SKU-33668", "ComfyPad XXL Pack of 1"),
+      sku("2", "SKU-35250", "ComfyPad XXL Pack of 1"),
+      sku("3", "SKU-46311", "ComfyPad XXL Pack of 1"),
+      sku("4", "SKU-35577", "ComfyPad XXL Pack of 1"),
+      sku("5", "SKU-38035", "ComfyPad XXL Pack of 1"),
     ]);
 
     expect(groups).toHaveLength(1);
-    expect(groups[0]!.displayName).toBe("Medisorb XXL Pack of 1");
+    expect(groups[0]!.displayName).toBe("ComfyPad XXL Pack of 1");
     expect(groups[0]!.skuCodes).toEqual([
-      "HPCA33668",
-      "HPCA35250",
-      "HPCA35577",
-      "HPCA38035",
-      "HPCA46311",
+      "SKU-33668",
+      "SKU-35250",
+      "SKU-35577",
+      "SKU-38035",
+      "SKU-46311",
     ]);
   });
 
   it("does not merge different sizes", () => {
     const groups = groupSkusIntoProducts([
-      sku("1", "A", "Medisorb XL Pack of 1"),
-      sku("2", "B", "Medisorb XXL Pack of 1"),
+      sku("1", "A", "ComfyPad XL Pack of 1"),
+      sku("2", "B", "ComfyPad XXL Pack of 1"),
     ]);
     expect(groups).toHaveLength(2);
   });
 
   it("prefers an explicit catalogue product over a name match", () => {
     const groups = groupSkusIntoProducts([
-      sku("1", "A", "Medisorb Small Pack of 1", "prod-1"),
-      sku("2", "B", "Medisorb Small Pack of 1", "prod-2"),
+      sku("1", "A", "ComfyPad Small Pack of 1", "prod-1"),
+      sku("2", "B", "ComfyPad Small Pack of 1", "prod-2"),
     ]);
     // Same name, deliberately different catalogue products: they must stay apart.
     expect(groups).toHaveLength(2);
@@ -90,9 +90,9 @@ describe("groupSkusIntoProducts", () => {
 
   it("groups unlinked SKUs by name while linked ones follow their product", () => {
     const groups = groupSkusIntoProducts([
-      sku("1", "A", "Medisorb Small Pack of 1", "prod-1"),
-      sku("2", "B", "Medisorb Small Pack of 1"),
-      sku("3", "C", "Medisorb Small Pack of 1"),
+      sku("1", "A", "ComfyPad Small Pack of 1", "prod-1"),
+      sku("2", "B", "ComfyPad Small Pack of 1"),
+      sku("3", "C", "ComfyPad Small Pack of 1"),
     ]);
     expect(groups).toHaveLength(2);
     const byName = groups.find((g) => g.key.startsWith("name:"));
@@ -101,12 +101,12 @@ describe("groupSkusIntoProducts", () => {
 
   it("sorts groups by display name", () => {
     const groups = groupSkusIntoProducts([
-      sku("1", "A", "Medisuperdry Small Pack of 1"),
-      sku("2", "B", "Medisorb Small Pack of 1"),
+      sku("1", "A", "DryLeaf Small Pack of 1"),
+      sku("2", "B", "ComfyPad Small Pack of 1"),
     ]);
     expect(groups.map((g) => g.displayName)).toEqual([
-      "Medisorb Small Pack of 1",
-      "Medisuperdry Small Pack of 1",
+      "ComfyPad Small Pack of 1",
+      "DryLeaf Small Pack of 1",
     ]);
   });
 

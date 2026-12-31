@@ -723,6 +723,14 @@ export class PurchasePlanningService {
       });
     });
 
+    // An approval is a stage in outcome tracking, so its record has to exist
+    // from this moment and not only after the next full sync.
+    await syncExecutionOutcomes({
+      prisma,
+      organizationId: authContext.organizationId,
+      recommendationIds: [existing.id],
+    });
+
     return this.getRecommendation(authContext, existing.id);
   }
 
@@ -783,6 +791,12 @@ export class PurchasePlanningService {
           userAgent: meta.userAgent,
         },
       });
+    });
+
+    await syncExecutionOutcomes({
+      prisma,
+      organizationId: authContext.organizationId,
+      recommendationIds: [existing.id],
     });
 
     return this.getRecommendation(authContext, existing.id);

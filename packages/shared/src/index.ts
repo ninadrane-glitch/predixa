@@ -19,3 +19,5 @@ export * from "./demand-allocation.js";
 export * from "./sheet-selection.js";
 export * from "./import-explanations.js";
 export * from "./warehouse-stock-actions.js";
+export * from "./proposal-decisions.js";
+export * from "./agents.js";

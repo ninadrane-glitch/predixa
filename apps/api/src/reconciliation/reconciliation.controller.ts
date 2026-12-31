@@ -32,6 +32,7 @@ import {
   UpdateWarehouseAliasDto,
   UpsertSourceOwnershipRuleDto,
 } from "./reconciliation.dto.js";
+import { ImportsService } from "../imports/imports.service.js";
 import { ReconciliationService } from "./reconciliation.service.js";
 
 function extractMeta(req: RequestWithAuth): RequestMeta {
@@ -46,6 +47,8 @@ export class ReconciliationController {
   constructor(
     @Inject(ReconciliationService)
     private readonly reconciliationService: ReconciliationService,
+    @Inject(ImportsService)
+    private readonly importsService: ImportsService,
   ) {}
 
   @Get("sources")
@@ -211,11 +214,21 @@ export class ReconciliationController {
 
   @Roles("OWNER", "ADMIN", "MANAGER")
   @Post("reprocess-import/:importJobId")
-  reprocessImport(
+  async reprocessImport(
     @CurrentAuth() authContext: AuthenticatedContext,
     @Param("importJobId", new ParseUUIDPipe()) importJobId: string,
   ) {
-    return this.reconciliationService.reprocessImport(authContext, importJobId);
+    const result = await this.reconciliationService.reprocessImport(
+      authContext,
+      importJobId,
+    );
+    // Recovered rows change the figures, exactly as a new upload does.
+    await this.importsService.runAgentsForImport(
+      authContext.organizationId,
+      importJobId,
+      authContext.userId,
+    );
+    return result;
   }
 
   @Get("positions")

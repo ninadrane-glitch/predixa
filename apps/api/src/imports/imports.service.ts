@@ -133,6 +133,9 @@ function serializeImportJob(row: {
   };
 }
 
+/** Hosting closes a request at about 100s, and nobody should watch a spinner that long. */
+const REFRESH_WAIT_MS = 25_000;
+
 @Injectable()
 export class ImportsService {
   private readonly logger = new Logger(ImportsService.name);
@@ -853,7 +856,7 @@ export class ImportsService {
       importJobId: queuedJob.id,
     });
 
-    await this.refreshDerivedData(
+    await this.runAgentsForImport(
       authContext.organizationId,
       queuedJob.id,
       authContext.userId,
@@ -863,30 +866,36 @@ export class ImportsService {
   }
 
   /**
-   * Re-derives reconciled positions and calculations so an upload is visible immediately.
-   * Never throws: the imported rows are already persisted, so a refresh failure is logged
-   * rather than surfaced as a failed import.
+   * Runs the agents over the new rows. Waits for them up to a limit, so a normal upload
+   * is fully reflected when the page moves on, while a very large one carries on in the
+   * background instead of timing out the request.
+   * Never throws: the imported rows are already persisted, so a failing agent is shown in
+   * the AI Operations Centre rather than surfaced as a failed import.
    */
-  private async refreshDerivedData(
+  async runAgentsForImport(
     organizationId: string,
     importJobId: string,
     userId: string,
   ): Promise<void> {
-    try {
-      const refresh = await refreshDerivedDataAfterImport({
-        prisma: this.prismaService.getClient(),
-        organizationId,
-        importJobId,
-        triggeredByUserId: userId,
-      });
-      for (const message of refresh.errors) {
+    const refresh = refreshDerivedDataAfterImport({
+      prisma: this.prismaService.getClient(),
+      organizationId,
+      importJobId,
+      triggeredByUserId: userId,
+      log: (message) => {
         this.logger.error(`Post-import refresh (${importJobId}): ${message}`);
-      }
-    } catch (error) {
+      },
+    }).catch((error: unknown) => {
       this.logger.error(
         `Post-import refresh threw for import ${importJobId}: ${error instanceof Error ? error.message : String(error)}`,
       );
-    }
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, REFRESH_WAIT_MS);
+    });
+    await Promise.race([refresh, limit]);
+    clearTimeout(timer);
   }
 
   /**
@@ -1185,7 +1194,7 @@ export class ImportsService {
       importJobId: queued.id,
     });
 
-    await this.refreshDerivedData(
+    await this.runAgentsForImport(
       authContext.organizationId,
       queued.id,
       authContext.userId,

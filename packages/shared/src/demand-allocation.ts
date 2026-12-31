@@ -109,6 +109,29 @@ export function allocateDemandByStockShare(
   };
 }
 
+/**
+ * The part of a product's demand, 0–1, that no warehouse has claimed.
+ *
+ * Only this part may be placed by stock share. Demand already measured at a
+ * warehouse is in that warehouse's own forecast, so sharing it out as well
+ * would count it twice.
+ */
+export function unattributedDemandShare(
+  allSales: readonly { date: string; grossUnits: number }[],
+  salesWithoutWarehouse: readonly { date: string; grossUnits: number }[],
+  windowStartDate: string,
+  windowEndDate: string,
+): number {
+  const unitsInWindow = (entries: readonly { date: string; grossUnits: number }[]) =>
+    entries
+      .filter((e) => e.date >= windowStartDate && e.date <= windowEndDate)
+      .reduce((sum, e) => sum + e.grossUnits, 0);
+
+  const total = unitsInWindow(allSales);
+  if (total <= 0) return 0;
+  return Math.min(1, unitsInWindow(salesWithoutWarehouse) / total);
+}
+
 /** The assumption line recorded on any forecast built this way. */
 export const ALLOCATED_DEMAND_ASSUMPTION =
   "Warehouse demand is apportioned from product-level sales by each warehouse's share of stock on hand, because the sales file carries no warehouse column. It is an allocation, not a measurement.";
